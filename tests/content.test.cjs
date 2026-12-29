@@ -170,14 +170,14 @@ test('does not infer voting controls from arbitrary neighboring buttons', async 
   assert.equal(env.submissions().length, 0); assert.doesNotMatch(env.document.body.textContent, /≈/);
 });
 
-test('restores original tooltip after YouTube reuses a label', async t => {
+test('restores original tooltip after the page reuses a label', async t => {
   const env = setup(t); await flush();
   env.label().textContent = 'Updated dislike label'; env.tick();
   env.window.history.pushState({}, '', '/'); env.tick();
   assert.equal(env.label().textContent, 'Updated dislike label'); assert.equal(env.label().getAttribute('title'), null);
 });
 
-test('detects mobile YouTube on www and adds one compact label to icon-only controls', async t => {
+test('detects the mobile layout on www and adds one compact label to icon-only controls', async t => {
   const env = setup(t, { html: `<ytm-app><div class="slim-video-action-bar-actions"><div class="segmented-buttons"><button aria-pressed="false"><svg></svg></button><button aria-pressed="false"><svg></svg></button></div></div></ytm-app>` });
   await flush(); env.tick(); env.tick();
   const labels = env.document.querySelectorAll('.ryd-estimate-label');

@@ -27,6 +27,10 @@ test('popup provides Russian and English fallback, privacy and a safe source lin
     assert.match(feedback.searchParams.get('body'), /1\.2\.0/);
     assert.match(env.document.body.textContent, /IP/);
     assert.match(env.document.body.textContent, /cookies/);
+    const consent = env.document.querySelector('[data-i18n=consent]');
+    assert.match(consent.textContent, /IP/); assert.equal(consent.closest('details'), null);
+    assert.equal(env.document.querySelector('[data-i18n=source]').closest('details'), null);
+    assert.equal(env.document.querySelector('[data-i18n=policy]').href, 'https://malina.page/zorro/privacy.html');
     assert.equal(env.document.querySelector('a').rel, 'noopener noreferrer');
     assert.ok([...env.document.querySelectorAll('[data-i18n]')].every(n => n.textContent.length > 0));
   }

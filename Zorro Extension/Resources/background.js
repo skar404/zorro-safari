@@ -72,12 +72,15 @@ const RYD = (() => {
     let lock = Promise.resolve();
     const controllers = new Set();
     const statsRequests = new Map();
-    const initial = () => ({ version: 1, enabled: true, userId: null, registered: false,
+    const initial = () => ({ version: 1, enabled: false, consent: false, userId: null, registered: false,
       queue: {}, notBefore: 0, lastDelivery: null, lastFailure: null });
     const ready = api.storage.local.get(KEY).then(stored => {
       const saved = stored[KEY];
       state = saved?.version === 1 ? { ...initial(), ...saved } : initial();
-      state.enabled = state.enabled !== false;
+      // Votes leave the device only after an explicit opt-in. Versions before 2026.12.2 sent them
+      // by default and stored no consent, so an update starts with submission off.
+      state.consent = state.consent === true;
+      state.enabled = state.consent && state.enabled === true;
       if (!/^[A-Za-z0-9]{36}$/.test(state.userId || '')) { state.userId = null; state.registered = false; }
       state.queue = state.queue && typeof state.queue === 'object' && !Array.isArray(state.queue) ? state.queue : {};
       for (const [id, entry] of Object.entries(state.queue)) {
@@ -316,7 +319,7 @@ const RYD = (() => {
         }
         if (message.type === 'ryd.configure' && typeof message.enabled === 'boolean') {
           await change(draft => {
-            draft.enabled = message.enabled;
+            draft.enabled = draft.consent = message.enabled;
             if (!draft.enabled) { draft.queue = {}; draft.notBefore = 0; }
           });
           if (!message.enabled) {

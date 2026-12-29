@@ -2,11 +2,12 @@ import Foundation
 
 struct BuildIdentity {
     static let website = URL(string: "https://malina.page/zorro/")!
+    static let privacyPolicy = URL(string: "https://malina.page/zorro/privacy.html")!
     let commit: String
 
     init?(info: [String: Any]) {
         guard let repository = info["CIRepository"] as? String,
-              repository == "skar404/youtube-dislike-for-safari",
+              repository == "skar404/zorro-safari",
               let commit = info["CICommit"] as? String,
               commit.range(of: "^[0-9a-f]{40}$", options: .regularExpression) != nil,
               let version = info["CIVersion"] as? String,

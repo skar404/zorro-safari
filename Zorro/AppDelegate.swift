@@ -1,21 +1,7 @@
-//
-//  AppDelegate.swift
-//  Zorro
-//
-//  Created by Nima on 18/12/21.
-//
+import AppKit
 
-import Cocoa
-
+/// Zorro for Mac is a single setup window, so closing it quits the app.
 @main
-class AppDelegate: NSObject, NSApplicationDelegate {
-
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        // Override point for customization after application launch.
-    }
-
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        return true
-    }
-
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
 }

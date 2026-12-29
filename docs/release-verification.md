@@ -18,7 +18,7 @@
 | Безопасность сообщений | Посторонний отправитель/домен, неверный ID/голос, iframe и изменение настроек со страницы отклоняются |
 | Popup: 3 теста | Русский, английский fallback, сведения о данных, сохранение настройки, ошибки чтения/записи, обновления storage без циклических сообщений |
 
-HTTP в тестах подменён; эти тесты не голосуют в живом RYD. Проверка доверенного
+HTTP в тестах подменён; эти тесты не голосуют в живом сервисе. Проверка доверенного
 ввода в jsdom вызывает перехваченный обработчик тестовым событием. Реальное
 `isTrusted` дополнительно проверено действиями в Safari на Mac ниже.
 
@@ -28,9 +28,9 @@ HTTP в тестах подменён; эти тесты не голосуют �
 
 | Release | Результат | Локальный продукт / журнал |
 | --- | --- | --- |
-| macOS, universal, development signing | BUILD SUCCEEDED | `/tmp/ryd-build-macos/Build/Products/Release/YouTube Dislike.app`; `/tmp/ryd-build-macos.log` |
-| iOS Simulator, без подписи | BUILD SUCCEEDED | `/tmp/ryd-build-simulator/Build/Products/Release-iphonesimulator/YouTube Dislike iOS.app`; `/tmp/ryd-build-simulator.log` |
-| iOS device, development signing | BUILD SUCCEEDED | `/tmp/ryd-build-device-signed/Build/Products/Release-iphoneos/YouTube Dislike iOS.app`; `/tmp/ryd-build-device-signed.log` |
+| macOS, universal, development signing | BUILD SUCCEEDED | `/tmp/build-macos/Build/Products/Release/<earlier name>.app`; `/tmp/build-macos.log` |
+| iOS Simulator, без подписи | BUILD SUCCEEDED | `/tmp/build-simulator/Build/Products/Release-iphonesimulator/<earlier name> iOS.app`; `/tmp/build-simulator.log` |
+| iOS device, development signing | BUILD SUCCEEDED | `/tmp/build-device-signed/Build/Products/Release-iphoneos/<earlier name> iOS.app`; `/tmp/build-device-signed.log` |
 
 Команды воспроизведения приведены в [README](../README.md). Это development
 сборки, а не экспорт для App Store. Пути `/tmp` временны.
@@ -72,7 +72,7 @@ manifest.json a232436557450b50bd7717ded326bb56d0e3ad96d1ce61bbc5ec7d5ec20ce2f6
 | Отмена | 0 | 1793614928728 | delivered, pending 0, failure null |
 
 **Исходное отсутствие голоса восстановлено.** Случайный ID установки не
-включён в отчёт. Подтверждён приём RYD; изменение публичного агрегированного
+включён в отчёт. Подтверждён приём сервисом; изменение публичного агрегированного
 счётчика не является критерием этого теста.
 
 На обычном видео в тёмной теме виден `≈ 25` внутри штатной кнопки, нижней панели
@@ -82,7 +82,7 @@ manifest.json a232436557450b50bd7717ded326bb56d0e3ad96d1ce61bbc5ec7d5ec20ce2f6
 
 При отладке несколько сборок с одинаковым bundle ID были зарегистрированы
 одновременно. После удаления дублирующих регистраций (без удаления файлов)
-оставлена одна актуальная сборка из `/private/tmp/ryd-build-macos`. Ошибка
+оставлена одна актуальная сборка из `/private/tmp/build-macos`. Ошибка
 загрузки background и настроек popup исчезла. CSS popup также исправлен:
 размер задаётся явно, без зависимости от `100vw`. При последующих сборках
 Xcode может снова зарегистрировать другой экземпляр; проверять один экземпляр.
@@ -134,7 +134,7 @@ Safari. Поэтому живую разметку Shorts этим проход�
 Мобильная разметка теперь определяется также по `ytm-app`/`ytm-watch`, независимо
 от поддомена. Добавлен тест мобильной icon-only кнопки на `www.youtube.com`;
 текущий результат — 40/40. Сам скриншот не позволяет установить DOM страницы,
-поэтому совпадение с этим конкретным вариантом YouTube пока не подтверждено.
+поэтому совпадение с этим конкретным вариантом страницы пока не подтверждено.
 
 Хеш `content.js` и результаты живой проверки выше относятся к предыдущей
 сборке. Для этой правки требуется повторный визуальный проход на iPhone.
@@ -151,7 +151,7 @@ Safari. Поэтому живую разметку Shorts этим проход�
 
 ## macOS statistics card and feedback — 2026-11-02
 
-- macOS host window now accepts a YouTube link and displays likes and estimated dislikes using the existing native share statistics client. Not a WidgetKit desktop widget.
+- macOS host window now accepts a video link and displays likes and estimated dislikes using the existing native share statistics client. Not a WidgetKit desktop widget.
 - iOS host, macOS host and Safari popup expose a mail draft to denis@malina.page and derive the version from bundle/manifest metadata.
 - Release macOS and signed iOS device builds passed. 42 JavaScript checks and 14 native parser/response checks passed.
 - Live read-only client request for BoPiM57aJSc succeeded; no vote submitted.

@@ -39,7 +39,7 @@ final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMess
         guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
         if url.isFileURL { decisionHandler(.allow); return }
         if navigationAction.navigationType == .linkActivated,
-           (url.scheme == "mailto" || (url.scheme == "https" && (url.host == "returnyoutubedislike.com" || url == BuildIdentity.website))) {
+           (url.scheme == "mailto" || (url.scheme == "https" && (url.host == "returnyoutubedislike.com" || url == BuildIdentity.website || url == BuildIdentity.privacyPolicy))) {
             NSWorkspace.shared.open(url)
         }
         decisionHandler(.cancel)

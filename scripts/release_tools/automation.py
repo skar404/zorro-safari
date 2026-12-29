@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 from . import core
 
-REPO='skar404/youtube-dislike-for-safari'
+REPO='skar404/zorro-safari'
 ASSETS={'Zorro.ipa','Zorro-macOS.pkg','Zorro-macOS.zip','build-manifest.json','SHA256SUMS'}
 
 def tag_name(tag):

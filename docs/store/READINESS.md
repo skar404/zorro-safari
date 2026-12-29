@@ -1,21 +1,21 @@
 # Store draft readiness
 
-Updated 2026-11-04. App Store Connect app `6829810650` is named **Zorro: Dislikes for YouTube**. Both existing platform drafts remain in preparation; their version is now `2026.11.1`. English descriptions, keywords, support URLs and copyright were saved and read back through the Apple API. No review submission was created.
+Updated 2026-11-04. App Store Connect app `6829810650` is named **Zorro** (its earlier store name). Both existing platform drafts remain in preparation; their version is now `2026.11.1`. English descriptions, keywords, support URLs and copyright were saved and read back through the Apple API. No review submission was created.
 
 Build 4 is VALID for both platforms; the drafts still have build 3 attached. Local Zorro branding changes require a new signed build before final attachment and screenshots. Local checks passed: 44 JavaScript tests, 15 Python tests, 14 native parser/response checks, build identity validation and public-tree audit. Physical Safari checks remain outstanding.
 
 ## Privacy declaration draft — unresolved
 
-Apple requires disclosures for the app and its third-party partners; use [App Privacy Details](https://developer.apple.com/app-store/app-privacy-details/) and verify RYD's actual retention, linkage and purposes before filling the form. Do not select “Data Not Collected” based on the absence of a developer backend.
+Apple requires disclosures for the app and its third-party partners; use [App Privacy Details](https://developer.apple.com/app-store/app-privacy-details/) and verify the service's actual retention, linkage and purposes before filling the form. Do not select “Data Not Collected” based on the absence of a developer backend.
 
 | Data | Observed transmission | Declaration decision still needed |
 | --- | --- | --- |
 | Video ID | Statistics requests; vote requests | Browsing history / product interaction classification, retention and linkage |
 | Random installation ID | Registration and voting | User/device identifier classification, linkage and retention |
 | Like/dislike/withdrawal | Voting only | Product interaction classification and purposes |
-| IP and connection metadata | Necessarily visible to RYD | Server retention, derived location and linkage |
+| IP and connection metadata | Necessarily visible to the service | Server retention, derived location and linkage |
 
-Vote submission defaults on. Turning it off cancels queued work; it cannot retract data already accepted by RYD. Statistics still contact RYD. The share sheet submits only a video ID for statistics. No analytics/ad SDK or tracking integration was found in the current source; this does not establish RYD's server practices.
+Since 2026.12.2 vote submission is off until the user turns it on, also after an update. Turning it off cancels queued work; it cannot retract data already accepted by the service. Statistics still contact the service. The share sheet submits only a video ID for statistics. No analytics/ad SDK or tracking integration was found in the current source; this does not establish the service's server practices.
 
 Native source inspection found no UserDefaults, file timestamp, disk-space or uptime required-reason API usage. Re-audit the final archive and current Apple's required-reason API list before deciding whether a PrivacyInfo.xcprivacy declaration is needed. WebExtension storage and network use still require the above privacy disclosures. Standard HTTPS/URLSession is used; export-compliance answers have not been submitted.
 
@@ -29,7 +29,7 @@ Pricing, privacy declarations, review contact details and screenshot uploads sti
 
 ## Submission preparation — 2026-11-04
 
-Both platform drafts now select release build 4. Review contact details were copied from Slowth at the maintainer's request; no contact data is stored here. Review notes, subtitle and privacy policy URL were saved and read back. Category: Utilities. Age questionnaire answers describe the app's numeric statistics UI, not YouTube's video catalogue. Free pricing and availability in 175 territories were configured.
+Both platform drafts now select release build 4. Review contact details were copied from Slowth at the maintainer's request; no contact data is stored here. Review notes, subtitle and privacy policy URL were saved and read back. Category: Utilities. Age questionnaire answers describe the app's numeric statistics UI, not a video catalogue. Free pricing and availability in 175 territories were configured.
 
 Apple rejected adding both versions to review with missing screenshots, unpublished App Privacy answers and a missing content-rights declaration. Empty review submission containers exist in READY_FOR_REVIEW; neither app version has been submitted. This container state must not be reported as successful submission.
 
@@ -37,7 +37,7 @@ Apple rejected adding both versions to review with missing screenshots, unpublis
 
 Source: https://github.com/Anarios/return-youtube-dislike/blob/main/Docs/Privacy%20Policy (updated November 1, 2026; inspected November 4).
 
-For this app, disclose video IDs (Browsing History), votes (Product Interaction), persistent random installation identifier (Device ID), and network IP/request metadata (Other Data, subject to the form's current descriptions). Purposes include app functionality and, for server request metadata, analytics. Treat identifier-associated votes/video IDs as linked to the user/device; absence of a Google account link does not make them unlinked. No advertising tracking integration is present. The RYD policy says data is not sold or used for advertising. RYD account, comment and premium functionality described in that policy is not implemented in this app and must not be declared as an app feature.
+For this app, disclose video IDs (Browsing History), votes (Product Interaction), persistent random installation identifier (Device ID), and network IP/request metadata (Other Data, subject to the form's current descriptions). Purposes include app functionality and, for server request metadata, analytics. Treat identifier-associated votes/video IDs as linked to the user/device; absence of a Google account link does not make them unlinked. No advertising tracking integration is present. The service's policy says data is not sold or used for advertising. Its account, comment and premium functionality described in that policy is not implemented in this app and must not be declared as an app feature.
 
 These are prepared answers, not a published Apple privacy label. The public App Store Connect OpenAPI specification exposes no App Privacy write endpoint. Publishing requires the authorized App Store Connect web interface, currently unavailable to the computer-use tool.
 
@@ -49,7 +49,7 @@ App Privacy responses were published in App Store Connect and the web UI confirm
 
 English screenshots were captured from the release-4 simulator build and the published signed macOS release. Canvas artwork was visually inspected. The iPhone and iPad screenshots reuse the same Apple Design Resources frames and physical-screen masks as Slowth, at the maintainer's request. Final delivery sizes: iPhone 1320×2868, iPad 2064×2752, Mac 1280×800. All three Apple screenshot records reached COMPLETE. Superseded unframed phone/tablet screenshots were removed.
 
-The local source checkout still includes an unshipped Zorro display-name change; the submitted binary is the existing release 2026.11.1 (4), whose installed display name is YouTube Dislike. Review notes explain this difference and no longer claim the removed macOS link-entry feature.
+The local source checkout still includes an unshipped Zorro display-name change; the submitted binary is the existing release 2026.11.1 (4), whose installed display name is the earlier one. Review notes explain this difference and no longer claim the removed macOS link-entry feature.
 
 ## Submission result — 2026-11-04
 

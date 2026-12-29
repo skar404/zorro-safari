@@ -13,7 +13,7 @@ markup is skipped. The site can change its markup; device checks remain essentia
 
 ## Voting and settings
 
-Sending new votes to the estimate service is **on by default**. The compact popup contains two counters. The Safari extension options page provides
+Sending new votes to the estimate service is **off until the user turns it on**. An update from an earlier version, where it was on by default, starts with it off. The compact popup contains two counters. The Safari extension options page provides
 a switch, delivery status, an explanation of shared data and a link to the data source. Russian is used
 for Russian UI language; other languages use English. The count is never changed
 locally to pretend the server has counted a vote.
@@ -61,7 +61,7 @@ This grant does not cover inherited or other third-party material. Read the
 ## Release status
 
 The app is published on the App Store as
-[Zorro](https://apps.apple.com/app/id6829810650).
+[Zorro: See Dislikes Again](https://apps.apple.com/app/id6829810650).
 Public CI checks source and unsigned builds. Signed tags trigger the release
 pipeline after source verification; signing and Apple uploads require the
 configured certificates and profiles. App Review submission is not automated.
@@ -71,7 +71,7 @@ inherited code.
 
 ## Installation
 
-Install **Zorro** from the [App Store](https://apps.apple.com/app/id6829810650).
+Install **Zorro: See Dislikes Again** from the [App Store](https://apps.apple.com/app/id6829810650).
 To build from source, open `Zorro.xcodeproj` in Xcode. Shared schemes are
 `Zorro macOS` and `Zorro iOS`. Both extension targets package
 exactly the same files from `Zorro Extension/Resources`.
@@ -89,7 +89,7 @@ Apps → Safari → Extensions (Settings → Safari → Extensions on iOS 16–1
 the websites Safari lists. Open a video **in Safari**; extensions do
 not run inside other apps. The containing app includes these steps.
 
-Version is **2026.12.1 (5)**. Both containing apps use `page.malina.youtube-dislike`;
+Version is **2026.12.2 (6)**. Both containing apps use `page.malina.youtube-dislike`;
 Safari extensions use `.macos-extension` and `.ios-extension`, and the share extension
 uses `.ios-share`. New IDs install separately from the old development apps; local
 extension data does not migrate. No developer team is committed. For local signing,

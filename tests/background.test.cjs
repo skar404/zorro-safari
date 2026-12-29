@@ -8,8 +8,10 @@ const response = (json = true, status = 200, headers = {}) => ({ ok: status >= 2
 const copy = x => JSON.parse(JSON.stringify(x));
 const tick = () => new Promise(resolve => setImmediate(resolve));
 async function until(predicate) { for (let i = 0; i < 200; i++) { if (predicate()) return; await tick(); } throw new Error('condition not reached'); }
-function harness({ stored, fetcher, time = 1000000, failStorage = false } = {}) {
-  const disk = stored || {};
+const optedIn = () => ({ [KEY]: { version: 1, enabled: true, consent: true } });
+// Delivery tests start opted in; pass stored: {} for a fresh installation.
+function harness({ stored = optedIn(), fetcher, time = 1000000, failStorage = false } = {}) {
+  const disk = stored;
   const calls = [], writes = [], alarms = new Map(), timers = new Map(), listeners = {};
   let timerId = 0;
   const event = name => ({ addListener: fn => { listeners[name] = fn; } });
@@ -108,6 +110,28 @@ test('restores queued and in-flight work after background loss with bounded atte
   assert.deepEqual(votes(restored).map(c => c.body.value), [1, 0]);
   assert.equal(restored.disk[KEY].lastDelivery.status, 'delivered'); assert.deepEqual(restored.disk[KEY].queue, {});
   assert.ok(restored.writes.some(w => w[KEY].queue[A]?.current?.attempts === 2));
+});
+test('no vote leaves the device before an explicit opt-in, also after an update from the old default', async () => {
+  const pending = { value: -1, token: 'old', createdAt: 1000000, retryAt: 1000000, attempts: 0, reauthUsed: false };
+  const old = { version: 1, enabled: true, userId: 'a'.repeat(36), registered: true, queue: { [B]: { current: pending, next: null } }, notBefore: 0 };
+  for (const stored of [{}, { [KEY]: old }, { [KEY]: { ...old, consent: 'yes' } }]) {
+    const env = harness({ stored }); await env.bg.idle();
+    assert.equal((await env.status()).enabled, false);
+    for (const value of [1, -1, 0]) assert.equal((await env.vote(value)).error, 'disabled');
+    env.listeners.startup(); env.listeners.alarm({ name: 'ryd-queue' }); await env.bg.idle();
+    assert.equal(env.calls.length, 0); assert.deepEqual(env.bg.snapshot().queue, {});
+    assert.equal((await env.configure(true)).enabled, true); await env.vote(-1); await env.bg.idle();
+    assert.deepEqual(votes(env).map(c => [c.body.videoId, c.body.value]), [[A, -1]]);
+    const restarted = harness({ stored: copy(env.disk) }); await restarted.bg.idle();
+    assert.equal((await restarted.status()).enabled, true);
+    await restarted.configure(false); assert.equal(restarted.disk[KEY].consent, false);
+  }
+});
+test('statistics load without opting in and send only the video ID', async () => {
+  const env = harness({ stored: {}, fetcher: () => response({ id: A, likes: 1, dislikes: 2 }) });
+  assert.equal((await env.bg.onMessage({ version: 1, type: 'ryd.stats', videoId: A }, env.sender())).stats.dislikes, 2);
+  await env.bg.idle();
+  assert.deepEqual(env.calls.map(c => [new URL(c.url).search, c.body]), [[`?videoId=${A}`, undefined]]);
 });
 test('turning off aborts in-flight HTTP, clears waiting jobs and survives restart', async () => {
   let signal;

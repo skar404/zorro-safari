@@ -6,6 +6,13 @@ private func localized(_ ru: String, _ en: String) -> String {
     Locale.preferredLanguages.first?.hasPrefix("ru") == true ? ru : en
 }
 
+// Zorro green, from the icon. Brighter in dark mode.
+private let accent = Color(uiColor: UIColor { traits in
+    traits.userInterfaceStyle == .dark
+        ? UIColor(red: 0.447, green: 0.804, blue: 0.725, alpha: 1)
+        : UIColor(red: 0.122, green: 0.435, blue: 0.380, alpha: 1)
+})
+
 @MainActor
 final class ShareViewController: UIViewController {
     private var task: Task<Void, Never>?
@@ -48,7 +55,7 @@ final class ShareViewController: UIViewController {
                     if let text, let id = SharedVideo.id(in: text) { ids.insert(id) }
                 }
                 guard ids.count == 1, let id = ids.first else {
-                    model.error = localized("Отправьте ссылку на одно видео с поддерживаемого сайта.", "Share a link to one video from a supported site.")
+                    model.error = localized("Эта ссылка не подходит. Поделитесь ссылкой на одно видео с поддерживаемого сайта.", "This link is not supported. Share a link to one video from a supported site.")
                     model.loading = false
                     return
                 }
@@ -130,20 +137,21 @@ private struct ShareResultView: View {
                         ViewThatFits(in: .horizontal) {
                             HStack(spacing: 12) {
                                 metric(title: localized("Лайки", "Likes"), value: stats.likes.formatted(), icon: "hand.thumbsup.fill", color: .primary)
-                                metric(title: localized("Дизлайки", "Dislikes"), value: "≈ " + stats.dislikes.formatted(), icon: "hand.thumbsdown.fill", color: .red)
+                                metric(title: localized("Дизлайки", "Dislikes"), value: "≈ " + stats.dislikes.formatted(), icon: "hand.thumbsdown.fill", color: accent)
                             }
                             VStack(spacing: 12) {
                                 metric(title: localized("Лайки", "Likes"), value: stats.likes.formatted(), icon: "hand.thumbsup.fill", color: .primary)
-                                metric(title: localized("Дизлайки", "Dislikes"), value: "≈ " + stats.dislikes.formatted(), icon: "hand.thumbsdown.fill", color: .red)
+                                metric(title: localized("Дизлайки", "Dislikes"), value: "≈ " + stats.dislikes.formatted(), icon: "hand.thumbsdown.fill", color: accent)
                             }
                         }
-                        Text(localized("≈ — оценка по данным RYD.", "≈ is an estimate from RYD."))
+                        Text(localized("≈ — оценка независимого открытого сервиса.", "≈ is an estimate from an independent open service."))
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     DisclosureGroup(localized("Источник и данные", "Source & privacy")) {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text(localized("Передаётся ID видео. RYD видит IP-адрес. Голоса не отправляются.", "The video ID is shared. RYD sees your IP address. No votes are submitted."))
-                            Link(localized("О сервисе RYD ↗", "About RYD ↗"), destination: URL(string: "https://returnyoutubedislike.com/")!)
+                            Text(localized("Передаётся ID видео. Сервис видит IP-адрес. Голоса не отправляются.", "The video ID is shared. The service sees your IP address. No votes are submitted."))
+                            Link(localized("Источник данных ↗", "Data source ↗"), destination: URL(string: "https://returnyoutubedislike.com/")!)
+                            Link(localized("Политика приватности ↗", "Privacy policy ↗"), destination: URL(string: "https://malina.page/zorro/privacy.html")!)
                         }.font(.footnote).foregroundStyle(.secondary).padding(.top, 8)
                     }.font(.footnote)
 
@@ -160,7 +168,7 @@ private struct ShareResultView: View {
                     .accessibilityLabel(localized("Закрыть", "Close"))
                 }
             }
-        }.tint(.red)
+        }.tint(accent)
     }
     private func metric(title: String, value: String, icon: String, color: Color) -> some View {
         VStack(alignment: .leading, spacing: 12) {
