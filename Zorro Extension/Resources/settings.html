@@ -9,11 +9,23 @@
 </head>
 <body class="settings">
   <header><img class="brand" src="images/icon-96.png" width="32" height="32" alt=""><h1>Zorro</h1></header>
+  <section id="permission" hidden>
+    <h2 data-i18n="askTitle"></h2>
+    <p data-i18n="askWhat"></p>
+    <p data-i18n="askNothing"></p>
+    <p class="links"><a href="https://returnyoutubedislike.com/" target="_blank" rel="noopener noreferrer" data-i18n="source"></a><a href="https://malina.page/zorro/privacy.html" target="_blank" rel="noopener noreferrer" data-i18n="policy"></a></p>
+    <div class="choices"><button id="decline" type="button" data-i18n="decline"></button><button id="allow" type="button" data-i18n="allow"></button></div>
+    <p id="permission-status" role="status" aria-live="polite"></p>
+  </section>
+  <div id="options" hidden>
+  <label class="setting"><span data-i18n="estimatesToggle"></span><input id="estimates" type="checkbox" role="switch" disabled></label>
+  <p class="note" data-i18n="estimatesNote"></p>
   <label class="setting"><span data-i18n="toggle"></span><input id="enabled" type="checkbox" role="switch" disabled></label>
   <p class="note" data-i18n="consent"></p>
   <p class="links"><a href="https://returnyoutubedislike.com/" target="_blank" rel="noopener noreferrer" data-i18n="source"></a><a href="https://malina.page/zorro/privacy.html" target="_blank" rel="noopener noreferrer" data-i18n="policy"></a></p>
   <p id="status" role="status" aria-live="polite"></p>
   <p id="failure" role="status" hidden></p>
+  </div>
   <details><summary data-i18n="privacyTitle"></summary><p class="note" data-i18n="offNote"></p><p data-i18n="privacyStats"></p><p data-i18n="privacyVotes"></p><p data-i18n="privacyNetwork"></p></details>
   <footer><a id="feedback" target="_blank" rel="noopener noreferrer"><span data-i18n="feedback"></span><span aria-hidden="true">✉</span></a><p id="version"></p></footer>
 </body>

@@ -12,8 +12,8 @@ private struct SetupView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 HStack(spacing: 12) {
-                    Image(systemName: "hand.thumbsdown.fill").font(.title2).foregroundStyle(Color.accentColor)
-                        .frame(width: 52, height: 52).background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
+                    Image("Fox").resizable().frame(width: 52, height: 52).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .accessibilityHidden(true)
                     Text("Zorro").font(.title2.bold())
                 }
                 Text(text("Дизлайки снова видны", "See dislikes again"))
@@ -28,16 +28,16 @@ private struct SetupView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             Text(text("1. Настройки → Приложения → Safari → Расширения. На iOS 16–17: Настройки → Safari.", "1. Settings → Apps → Safari → Extensions. On iOS 16–17: Settings → Safari."))
                             Text(text("2. Включите Zorro и разрешите доступ к сайтам, которые покажет Safari.", "2. Enable Zorro and allow access to the websites Safari lists."))
-                            Text(text("3. Откройте видео в Safari.", "3. Open a video in Safari."))
+                            Text(text("3. Откройте видео в Safari. Zorro спросит, можно ли показывать оценку.", "3. Open a video in Safari. Zorro asks whether to show estimates."))
                         }.font(.subheadline).foregroundStyle(.secondary).padding(.top, 12)
                     }
                 }.padding(22).background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24))
-                Text(text("≈ — оценка независимого открытого сервиса, не официальные данные. Чтобы её получить, Zorro отправляет сервису ID видео.", "≈ is an estimate from an independent open service, not an official count. To get it, Zorro sends the video ID to that service."))
+                Text(text("≈ — оценка независимого открытого сервиса, не официальные данные. Чтобы её получить, Zorro отправляет этому сервису ID видео, сервис видит ваш IP-адрес. Сначала Zorro спросит разрешение.", "≈ is an estimate from an independent open service, not an official count. To get it, Zorro sends the video ID to that service, which also sees your IP address. Zorro asks for your permission first."))
                     .font(.footnote).foregroundStyle(.secondary)
                 DisclosureGroup(text("Голоса и приватность", "Votes & privacy")) {
                     VStack(alignment: .leading, spacing: 12) {
                         Text(text("Ваши голоса не отправляются, пока вы сами не включите это в настройках расширения Safari. Через «Поделиться» голоса не отправляются никогда.", "Your votes are not sent unless you turn this on in the Safari extension settings. Sharing a link never submits a vote."))
-                        Text(text("Для статистики отправляется ID видео. Если включить отправку голосов — также голос, случайный ID установки и данные проверки. Без cookies и referrer. Сервис видит IP-адрес.", "Statistics share the video ID. If you turn on vote submission, your vote, a random installation ID and challenge data are shared too. No cookies or referrer. The service sees your IP address."))
+                        Text(text("После вашего разрешения для статистики отправляется ID видео. Если включить отправку голосов — также голос, случайный ID установки и данные проверки. Без cookies и referrer. Сервис видит IP-адрес. Отозвать разрешение можно в настройках расширения Safari и в окне Zorro в меню «Поделиться».", "With your permission, statistics share the video ID. If you turn on vote submission, your vote, a random installation ID and challenge data are shared too. No cookies or referrer. The service sees your IP address. You can withdraw permission in the Safari extension settings and in the Zorro share sheet."))
                         Link(text("Источник данных ↗", "Data source ↗"), destination: URL(string: "https://returnyoutubedislike.com/")!)
                         Link(text("Политика приватности ↗", "Privacy policy ↗"), destination: BuildIdentity.privacyPolicy)
                     }.font(.footnote).foregroundStyle(.secondary).padding(.top, 12)

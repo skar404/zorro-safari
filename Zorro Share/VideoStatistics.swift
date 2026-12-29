@@ -40,7 +40,22 @@ struct VideoStatistics: Decodable {
     }
 }
 
-enum StatisticsError: Error { case invalidResponse }
+enum StatisticsError: Error { case invalidResponse, permissionRequired }
+
+/// The user's permission to send video IDs to the estimate service. A marker file means "allowed";
+/// no file means "not asked" or "refused", and nothing is sent in either case.
+struct EstimatePermission {
+    static let shared = EstimatePermission(folder: URL.applicationSupportDirectory)
+    let folder: URL
+    private var marker: URL { folder.appendingPathComponent("estimates-allowed") }
+    var isAllowed: Bool { FileManager.default.fileExists(atPath: marker.path) }
+    func set(_ allowed: Bool) throws {
+        if allowed {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data().write(to: marker)
+        } else if isAllowed { try FileManager.default.removeItem(at: marker) }
+    }
+}
 
 private final class NoRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask,
@@ -49,7 +64,8 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
 }
 
 enum StatisticsClient {
-    static func fetch(videoID: String) async throws -> VideoStatistics {
+    static func fetch(videoID: String, permission: EstimatePermission = .shared) async throws -> VideoStatistics {
+        guard permission.isAllowed else { throw StatisticsError.permissionRequired }
         guard let url = URL(string: "https://returnyoutubedislikeapi.com/votes?videoId=\(videoID)"),
               videoID.range(of: "^[A-Za-z0-9_-]{11}$", options: .regularExpression) != nil else { throw StatisticsError.invalidResponse }
         let config = URLSessionConfiguration.ephemeral

@@ -8,6 +8,14 @@
   <script src="popup.js" defer></script>
 </head>
 <body class="compact">
+  <section id="permission" hidden>
+    <h2 data-i18n="askTitle"></h2>
+    <p data-i18n="askWhat"></p>
+    <p data-i18n="askNothing"></p>
+    <p class="links"><a href="https://returnyoutubedislike.com/" target="_blank" rel="noopener noreferrer" data-i18n="source"></a><a href="https://malina.page/zorro/privacy.html" target="_blank" rel="noopener noreferrer" data-i18n="policy"></a></p>
+    <div class="choices"><button id="decline" type="button" data-i18n="decline"></button><button id="allow" type="button" data-i18n="allow"></button></div>
+    <p id="permission-status" role="status" aria-live="polite"></p>
+  </section>
   <p id="video-status" role="status" aria-live="polite"></p>
   <div id="video-stats" class="metrics" hidden>
     <div class="likes">

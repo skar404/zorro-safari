@@ -36,6 +36,13 @@ input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--ac
 #status { color: var(--secondary); font-size: 11px; margin: 7px 2px 12px; }
 .setting + .note { color: var(--secondary); font-size: 11px; margin: 8px 2px; }
 .links { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; margin: 8px 2px; }
+#permission h2 { font-size: 16px; line-height: 1.3; margin: 0 0 8px; }
+#permission p { font-size: 13px; }
+#permission-status { color: var(--secondary); }
+#permission-status:empty { display: none; }
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 4px; }
+.choices button { min-height: 44px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+#options .setting ~ .setting { margin-top: 16px; }
 #failure { color: var(--accent); font-size: 11px; }
 details { border-top: 1px solid var(--border); padding-top: 11px; font-size: 12px; }
 details p { color: var(--secondary); }

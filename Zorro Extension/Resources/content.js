@@ -58,7 +58,7 @@
     if (root.getAttribute?.('video-id') && root.getAttribute('video-id') !== videoId) return null;
     const host = root.querySelector(shorts
       ? '#actions, reel-action-bar-view-model, .reel-player-overlay-actions'
-      : mobile ? '.slim-video-action-bar-actions .segmented-buttons, .slim-video-action-bar-actions'
+      : mobile ? '.slim-video-action-bar-actions .segmented-buttons, .slim-video-action-bar-actions, yt-compactify-video-action-bar-view-model'
         : '#top-level-buttons-computed, ytd-menu-renderer.ytd-watch-metadata > div, ytd-menu-renderer.ytd-video-primary-info-renderer > div');
     if (!host) return null;
     const group = host.querySelector('segmented-like-dislike-button-view-model, ytd-segmented-like-dislike-button-renderer, ytm-segmented-like-dislike-button-renderer, ytm-like-button-renderer') ||
@@ -114,7 +114,7 @@
   }
   async function loadVotes(id, requestGeneration) {
     try {
-      const result = await send({ type: 'ryd.stats', videoId: id });
+      const result = await send({ type: 'ryd.stats', videoId: id, visible: document.visibilityState === 'visible' });
       if (requestGeneration !== generation || id !== getVideoId()) return;
       stats = result?.ok && Number.isSafeInteger(result.stats?.dislikes) && result.stats.dislikes >= 0 ? result.stats : null;
     } catch {
@@ -224,6 +224,20 @@
     observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true,
       attributeFilter: ['aria-pressed', 'aria-hidden', 'hidden', 'open'] });
     sync();
+  });
+  // Safari loads some tabs before showing them; the permission question waits for a visible page.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && videoId && !stats) void loadVotes(videoId, generation);
+  });
+  // The permission can change on the extension's own page or popup while the video stays open.
+  browser.storage?.onChanged?.addListener((changes, area) => {
+    const change = changes.rydState;
+    if (area !== 'local' || !change || change.newValue?.estimates === change.oldValue?.estimates || !videoId) return;
+    generation++;
+    activation = pending = null;
+    stats = null;
+    clearEstimate();
+    void loadVotes(videoId, generation);
   });
   sync();
 })();

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const { JSDOM } = require('jsdom');
 const path = 'Zorro Extension/Resources/';
 const flush = () => new Promise(r => setImmediate(r));
-function setup(t, language = 'en', responder = async () => ({ ok: true, enabled: true, pending: 0 }), page = 'settings.html') {
+function setup(t, language = 'en', responder = async () => ({ ok: true, estimates: true, enabled: true, pending: 0 }), page = 'settings.html') {
   const dom = new JSDOM(fs.readFileSync(path + page, 'utf8'), { runScripts: 'outside-only' });
   t.after(() => dom.window.close());
   let changed;
@@ -36,18 +36,18 @@ test('popup provides Russian and English fallback, privacy and a safe source lin
   }
 });
 test('toggle commits via background and delivery updates do not trigger message loops', async t => {
-  const env = setup(t, 'en', async m => ({ ok: true, enabled: m.type === 'ryd.configure' ? m.enabled : true, pending: 0 }));
+  const env = setup(t, 'en', async m => ({ ok: true, estimates: true, enabled: m.type === 'ryd.configure' ? m.enabled : true, pending: 0 }));
   await flush(); const toggle = env.document.querySelector('#enabled');
   toggle.checked = false; toggle.dispatchEvent(new env.window.Event('change')); await flush();
   assert.equal(toggle.checked, false); assert.match(env.document.querySelector('#status').textContent, /off/);
   assert.equal(env.requests.filter(m => m.type !== 'ryd.activeStats').length, 2);
-  env.change({ enabled: false, queue: {}, lastFailure: { videoId: 'YLUD8tKK5yM', at: 1, reason: 'expired' } });
+  env.change({ estimates: true, enabled: false, queue: {}, lastFailure: { videoId: 'YLUD8tKK5yM', at: 1, reason: 'expired' } });
   assert.match(env.document.querySelector('#failure').textContent, /24-hour/); assert.equal(env.requests.filter(m => m.type !== 'ryd.activeStats').length, 2);
 });
 test('failed initial settings read keeps the toggle disabled; failed save restores its value', async t => {
   const unavailable = setup(t, 'en', async () => ({ ok: false })); await flush();
   assert.equal(unavailable.document.querySelector('#enabled').disabled, true);
-  const env = setup(t, 'en', async m => m.type === 'ryd.configure' ? { ok: false } : { ok: true, enabled: true, pending: 0 }); await flush();
+  const env = setup(t, 'en', async m => m.type === 'ryd.configure' ? { ok: false } : { ok: true, estimates: true, enabled: true, pending: 0 }); await flush();
   const toggle = env.document.querySelector('#enabled'); toggle.checked = false;
   toggle.dispatchEvent(new env.window.Event('change')); await flush();
   assert.equal(toggle.checked, true); assert.match(env.document.querySelector('#status').textContent, /could not be saved/);
@@ -65,4 +65,29 @@ test('compact popup shows only statistics, preserving zero; other pages show a s
   await flush();
   assert.equal(empty.document.querySelector('#video-stats').hidden, true);
   assert.match(empty.document.querySelector('#video-status').textContent, /Open a video|Откройте видео/);
+});
+test('settings and popup ask before any lookup, with two equal answers and a way back', async t => {
+  for (const page of ['settings.html', 'popup.html']) for (const language of ['en', 'ru']) {
+    let estimates = null;
+    const env = setup(t, language, async m => {
+      if (m.type === 'ryd.configure') estimates = m.estimates;
+      if (m.type === 'ryd.activeStats') return estimates ? { ok: true, stats: { likes: 1, dislikes: 2 } } : { ok: false, error: 'consent', declined: estimates === false };
+      return { ok: true, estimates, enabled: false, pending: 0 };
+    }, page);
+    await flush(); const $ = s => env.document.querySelector(s);
+    const main = () => $(page === 'popup.html' ? '#video-stats' : '#options');
+    assert.equal($('#permission').hidden, false); assert.equal(main().hidden, true);
+    assert.match($('#permission').textContent, /IP/); assert.match($('#permission').textContent, /ID/);
+    assert.equal($('#permission [data-i18n=policy]').href, 'https://malina.page/zorro/privacy.html');
+    assert.equal($('#allow').className, $('#decline').className); assert.equal($('#permission-status').textContent, '');
+    $('#decline').click(); await flush();
+    assert.equal(estimates, false); assert.equal($('#permission').hidden, false); assert.equal(main().hidden, true);
+    assert.notEqual($('#permission-status').textContent, '');
+    $('#allow').click(); await flush(); await flush();
+    assert.equal(estimates, true); assert.equal($('#permission').hidden, true); assert.equal(main().hidden, false);
+    if (page === 'popup.html') continue;
+    assert.equal($('#enabled').checked, false, 'votes stay off');
+    $('#estimates').checked = false; $('#estimates').dispatchEvent(new env.window.Event('change')); await flush();
+    assert.equal(estimates, false); assert.equal($('#permission').hidden, false);
+  }
 });

@@ -40,7 +40,7 @@ final class ShareViewController: UIViewController {
             host.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
         host.didMove(toParent: self)
-        preferredContentSize = CGSize(width: 420, height: 380)
+        preferredContentSize = CGSize(width: 420, height: 440)
         task = Task { [weak self] in
             guard let self else { return }
             do {
@@ -77,7 +77,7 @@ final class ShareViewController: UIViewController {
         controller.preferredContentSize = preferredContentSize
         if let sheet = controller.sheetPresentationController {
             sheet.detents = [
-                .custom(identifier: compact) { context in min(380, context.maximumDetentValue) },
+                .custom(identifier: compact) { context in min(440, context.maximumDetentValue) },
                 .large()
             ]
             sheet.selectedDetentIdentifier = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? .large : compact
@@ -99,11 +99,24 @@ private final class ShareModel: ObservableObject {
     @Published var statistics: VideoStatistics?
     @Published var loading = true
     @Published var error: String?
+    @Published var asking = false
+    @Published var declined = false
     private var retryTask: Task<Void, Never>?
     func retry() { retryTask?.cancel(); retryTask = Task { await load() } }
     func cancel() { retryTask?.cancel() }
+    func askPermission() { loading = false; error = nil; statistics = nil; asking = true }
+    func answer(_ allowed: Bool) {
+        do { try EstimatePermission.shared.set(allowed) } catch {
+            self.error = localized("Не удалось сохранить выбор. Ничего не отправлено.", "Your choice could not be saved. Nothing was sent.")
+            asking = false
+            return
+        }
+        declined = !allowed
+        if allowed { asking = false; retry() } else { cancel(); askPermission() }
+    }
     func load() async {
         guard let videoID else { return }
+        guard EstimatePermission.shared.isAllowed else { askPermission(); return }
         loading = true; error = nil
         do {
             let result = try await StatisticsClient.fetch(videoID: videoID)
@@ -124,7 +137,9 @@ private struct ShareResultView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    if model.loading {
+                    if model.asking {
+                        permission
+                    } else if model.loading {
                         ProgressView(localized("Получаем статистику…", "Loading statistics…"))
                             .frame(maxWidth: .infinity, minHeight: 170)
                     } else if let error = model.error {
@@ -147,13 +162,16 @@ private struct ShareResultView: View {
                         Text(localized("≈ — оценка независимого открытого сервиса.", "≈ is an estimate from an independent open service."))
                             .font(.footnote).foregroundStyle(.secondary)
                     }
-                    DisclosureGroup(localized("Источник и данные", "Source & privacy")) {
+                    if !model.asking { DisclosureGroup(localized("Источник и данные", "Source & privacy")) {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(localized("Передаётся ID видео. Сервис видит IP-адрес. Голоса не отправляются.", "The video ID is shared. The service sees your IP address. No votes are submitted."))
                             Link(localized("Источник данных ↗", "Data source ↗"), destination: URL(string: "https://returnyoutubedislike.com/")!)
                             Link(localized("Политика приватности ↗", "Privacy policy ↗"), destination: URL(string: "https://malina.page/zorro/privacy.html")!)
+                        if model.statistics != nil {
+                                Button(localized("Отозвать разрешение", "Withdraw permission")) { model.answer(false) }
+                            }
                         }.font(.footnote).foregroundStyle(.secondary).padding(.top, 8)
-                    }.font(.footnote)
+                    }.font(.footnote) }
 
                 }.padding(24).frame(maxWidth: 560, alignment: .leading).frame(maxWidth: .infinity)
             }
@@ -169,6 +187,28 @@ private struct ShareResultView: View {
                 }
             }
         }.tint(accent)
+    }
+    @ViewBuilder private var permission: some View {
+        Text(localized("Показать оценку дизлайков?", "Show the dislike estimate?")).font(.title3.bold())
+        Text(localized("Чтобы показать числа, Zorro отправляет ID видео, которым вы делитесь, независимому сервису оценок. Это не наш сервис. Он также видит ваш IP-адрес.",
+                       "To show the numbers, Zorro sends the ID of the video you share to an independent estimate service. It is not our service. It also sees your IP address."))
+            .fixedSize(horizontal: false, vertical: true)
+        Text(model.declined
+             ? localized("Оценка выключена, ничего не отправляется. Разрешить можно в любой момент.", "Estimates are off and nothing is sent. You can allow this at any time.")
+             : localized("Пока вы не разрешите, ничего не отправляется.", "Nothing is sent until you allow it."))
+            .font(.footnote).foregroundStyle(.secondary)
+        HStack(spacing: 20) {
+            Link(localized("Источник данных ↗", "Data source ↗"), destination: URL(string: "https://returnyoutubedislike.com/")!)
+            Link(localized("Политика приватности ↗", "Privacy policy ↗"), destination: URL(string: "https://malina.page/zorro/privacy.html")!)
+        }.font(.footnote)
+        // Two equal answers: same style, same size.
+        HStack(spacing: 12) {
+            answer(localized("Не разрешать", "Don’t allow"), false)
+            answer(localized("Разрешить", "Allow"), true)
+        }
+    }
+    private func answer(_ title: String, _ allowed: Bool) -> some View {
+        Button { model.answer(allowed) } label: { Text(title).frame(maxWidth: .infinity, minHeight: 32) }.buttonStyle(.bordered)
     }
     private func metric(title: String, value: String, icon: String, color: Color) -> some View {
         VStack(alignment: .leading, spacing: 12) {

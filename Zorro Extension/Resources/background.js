@@ -71,15 +71,20 @@ const RYD = (() => {
     let state, running = null, registration = null, epoch = 0;
     let lock = Promise.resolve();
     const controllers = new Set();
+    const lookups = new Set();
     const statsRequests = new Map();
-    const initial = () => ({ version: 1, enabled: false, consent: false, userId: null, registered: false,
+    const initial = () => ({ version: 1, estimates: null, asked: false, enabled: false, consent: false, userId: null, registered: false,
       queue: {}, notBefore: 0, lastDelivery: null, lastFailure: null });
     const ready = api.storage.local.get(KEY).then(stored => {
       const saved = stored[KEY];
       state = saved?.version === 1 ? { ...initial(), ...saved } : initial();
       // Votes leave the device only after an explicit opt-in. Versions before 2026.12.2 sent them
       // by default and stored no consent, so an update starts with submission off.
-      state.consent = state.consent === true;
+      // Lookups send the video ID and IP address to a third party, so they need their own permission:
+      // null means not asked yet. Votes also require it.
+      if (typeof state.estimates !== 'boolean') state.estimates = null;
+      state.asked = state.asked === true;
+      state.consent = state.consent === true && state.estimates === true;
       state.enabled = state.consent && state.enabled === true;
       if (!/^[A-Za-z0-9]{36}$/.test(state.userId || '')) { state.userId = null; state.registered = false; }
       state.queue = state.queue && typeof state.queue === 'object' && !Array.isArray(state.queue) ? state.queue : {};
@@ -135,9 +140,13 @@ const RYD = (() => {
       } else await api.alarms.clear(ALARM);
     }
     async function request(path, body, check = () => {}, voteRequest = false) {
+      await ready;
+      const permitted = () => { if (state.estimates !== true) throw new Failure('consent'); };
+      permitted();
       check();
       const controller = new AbortController();
-      if (voteRequest) controllers.add(controller);
+      const group = voteRequest ? controllers : lookups;
+      group.add(controller);
       const timeout = setTimer(() => controller.abort(), 10000);
       try {
         const response = await fetchImpl(API + path, {
@@ -154,16 +163,18 @@ const RYD = (() => {
             retryAt, response.status);
         }
         const json = await response.json();
+        permitted();
         check();
         return json;
       } catch (error) {
+        permitted();
         check();
         if (error instanceof Failure) throw error;
         if (error instanceof SyntaxError) throw new Failure('invalid-response');
         throw new Failure(controller.signal.aborted ? 'timeout' : 'network', true);
       } finally {
         clearTimer(timeout);
-        controllers.delete(controller);
+        group.delete(controller);
       }
     }
     function randomId() {
@@ -264,6 +275,11 @@ const RYD = (() => {
       return running;
     }
     const safeWake = () => { void wake().catch(() => { /* Next event retries; never send after a failed storage commit. */ }); };
+    // Opens the permission page once, on the first video. Later the toolbar popup offers the choice.
+    async function ask() {
+      const first = await change(draft => { const first = !draft.asked; draft.asked = true; return first; });
+      if (first) await api.tabs.create({ url: api.runtime.getURL('settings.html') });
+    }
     function isPopup(sender) {
       return sender?.id === api.runtime.id && ((!sender.tab && sender.url === api.runtime.getURL('popup.html')) ||
         sender.url === api.runtime.getURL('settings.html'));
@@ -272,13 +288,18 @@ const RYD = (() => {
       return sender?.id === api.runtime.id && sender.frameId === 0 && Number.isInteger(sender.tab?.id) &&
         VIDEO.test(id) && videoFromURL(sender.url) === id;
     }
-    /** @param {{version:1,type:'ryd.stats'|'ryd.vote'|'ryd.status'|'ryd.configure'|'ryd.activeStats',videoId?:string,value?:-1|0|1,enabled?:boolean}} message */
+    /** @param {{version:1,type:'ryd.stats'|'ryd.vote'|'ryd.status'|'ryd.configure'|'ryd.activeStats',videoId?:string,value?:-1|0|1,visible?:boolean,enabled?:boolean,estimates?:boolean}} message */
     async function onMessage(message, sender) {
       if (!message || message.version !== 1 || typeof message.type !== 'string') return { ok: false, error: 'invalid-message' };
       try {
         if (message.type === 'ryd.stats' || message.type === 'ryd.vote') {
           if (typeof message.videoId !== 'string' || !isVideo(sender, message.videoId)) return { ok: false, error: 'invalid-sender' };
           if (message.type === 'ryd.stats') {
+            await ready;
+            if (state.estimates !== true) {
+              if (state.estimates === null && !state.asked && message.visible === true) await ask();
+              return { ok: false, error: 'consent' };
+            }
             safeWake();
             const id = message.videoId;
             if (!statsRequests.has(id)) {
@@ -308,6 +329,8 @@ const RYD = (() => {
         }
         if (!isPopup(sender)) return { ok: false, error: 'invalid-sender' };
         if (message.type === 'ryd.activeStats') {
+          await ready;
+          if (state.estimates !== true) return { ok: false, error: 'consent', declined: state.estimates === false };
           const [tab] = await api.tabs.query({ active: true, currentWindow: true });
           const id = videoFromURL(tab?.url);
           if (!id) return { ok: false, error: 'no-video' };
@@ -317,20 +340,25 @@ const RYD = (() => {
           if (current?.id !== tab.id || videoFromURL(current?.url) !== id) return { ok: false, error: 'video-changed' };
           return { ok: true, videoId: id, stats };
         }
-        if (message.type === 'ryd.configure' && typeof message.enabled === 'boolean') {
+        if (message.type === 'ryd.configure' && (typeof message.enabled === 'boolean') !== (typeof message.estimates === 'boolean')) {
           await change(draft => {
-            draft.enabled = draft.consent = message.enabled;
+            if (typeof message.estimates === 'boolean') {
+              draft.asked = true;
+              draft.estimates = message.estimates;
+              if (!draft.estimates) draft.enabled = draft.consent = false;
+            } else draft.enabled = draft.consent = message.enabled && draft.estimates === true;
             if (!draft.enabled) { draft.queue = {}; draft.notBefore = 0; }
           });
-          if (!message.enabled) {
+          if (!state.enabled) {
             epoch++;
             for (const controller of controllers) controller.abort();
           }
+          if (state.estimates !== true) for (const controller of lookups) controller.abort();
         } else if (message.type !== 'ryd.status') return { ok: false, error: 'invalid-message' };
         await change(prune);
         await arm();
         safeWake();
-        return { ok: true, enabled: state.enabled, pending: Object.keys(state.queue).length,
+        return { ok: true, estimates: state.estimates, enabled: state.enabled, pending: Object.keys(state.queue).length,
           lastDelivery: state.lastDelivery, lastFailure: state.lastFailure };
       } catch (error) { return { ok: false, error: error.code || 'storage-or-network' }; }
     }

@@ -12,13 +12,16 @@ function setup(t, { html = desktop(), url = `https://www.youtube.com/watch?v=${A
   const dom = new JSDOM(`<html lang="${lang}"><head></head><body>${html}</body></html>`, { url, runScripts: 'outside-only' });
   t.after(() => { dom.window.dispatchEvent(new dom.window.Event('pagehide')); dom.window.close(); });
   const { window } = dom;
+  let visibility = 'visible';
+  Object.defineProperty(window.document, 'visibilityState', { get: () => visibility });
   const intervals = new Map(), handlers = new Map(), requests = [];
   let timerId = 0, time = 10000;
   window.Date.now = () => time;
   window.setInterval = fn => { intervals.set(++timerId, fn); return timerId; };
   window.clearInterval = id => intervals.delete(id);
   window.fetch = () => { throw new Error('Content scripts must not fetch'); };
-  window.browser = { runtime: { sendMessage: message => {
+  let changed;
+  window.browser = { storage: { onChanged: { addListener: fn => { changed = fn; } } }, runtime: { sendMessage: message => {
     requests.push(message);
     return responder ? responder(message) : Promise.resolve(message.type === 'ryd.stats' ? { ok: true, stats: { dislikes } } : { ok: true });
   } } };
@@ -27,8 +30,9 @@ function setup(t, { html = desktop(), url = `https://www.youtube.com/watch?v=${A
   window.eval(source);
   const buttons = () => [...window.document.querySelectorAll('#top-level-buttons-computed button, #actions button, .slim-video-action-bar-actions button')];
   return {
-    window, document: window.document, requests, intervals, buttons,
+    window, document: window.document, requests, permission: (before, after) => changed({ rydState: { oldValue: { estimates: before }, newValue: { estimates: after } } }, 'local'), intervals, buttons,
     tick: (ms = 500) => { time += ms; [...intervals.values()].forEach(fn => fn()); },
+    visibility: value => { visibility = value; window.document.dispatchEvent(new window.Event('visibilitychange')); },
     event: name => window.dispatchEvent(new window.Event(name)),
     label: () => window.document.querySelector('dislike-button-view-model span'),
     submissions: () => requests.filter(r => r.type === 'ryd.vote'),
@@ -51,7 +55,7 @@ test('shows only the estimate in the native button with its exact tooltip', asyn
   assert.equal(env.label().textContent, '≈ 1.4K');
   assert.match(env.label().title, /1,438/);
   assert.equal(env.document.querySelector('like-button-view-model span').textContent, '1.8K');
-  assert.deepEqual(JSON.parse(JSON.stringify(env.requests[0])), { version: 1, type: 'ryd.stats', videoId: A });
+  assert.deepEqual(JSON.parse(JSON.stringify(env.requests[0])), { version: 1, type: 'ryd.stats', videoId: A, visible: true });
 });
 test('zero is a real estimate; missing counts leave the native button', async t => {
   for (const dislikes of [0, undefined, null]) {
@@ -186,4 +190,24 @@ test('detects the mobile layout on www and adds one compact label to icon-only c
   assert.match(labels[0].title, /1,438/);
   assert.equal(env.buttons()[1].querySelectorAll('svg').length, 1);
   assert.equal(env.submissions().length, 0);
+});
+test('the open video follows the permission: untouched without it, updated on change', async t => {
+  let allowed = false;
+  const env = setup(t, { responder: async () => allowed ? { ok: true, stats: { dislikes: 7 } } : { ok: false, error: 'consent' } }); await flush();
+  assert.equal(env.label().textContent, 'Dislike');
+  allowed = true; env.permission(null, true); await flush(); assert.equal(env.label().textContent, '≈ 7');
+  const count = env.requests.length; env.permission(true, true); assert.equal(env.requests.length, count);
+  allowed = false; env.permission(true, false); await flush(); assert.equal(env.label().textContent, 'Dislike');
+});
+test('a page loaded in the background asks again once it is visible', async t => {
+  const env = setup(t, { responder: async () => ({ ok: false, error: 'consent' }) }); await flush();
+  env.visibility('hidden'); assert.equal(env.requests.length, 1);
+  env.visibility('visible'); assert.equal(env.requests.length, 2); assert.equal(env.requests[1].visible, true);
+});
+test('supports the compact mobile action bar with separate buttons (seen live on 2026-12-29)', async t => {
+  const html = `<ytm-app><ytm-watch><ytm-slim-video-metadata-section-renderer><yt-compactify-video-action-bar-view-model><div class="ytCompactifyVideoActionBarViewModelActionButtons"><like-button-view-model><toggle-button-view-model><button-view-model><button aria-pressed="false" aria-label="like this video"></button></button-view-model></toggle-button-view-model></like-button-view-model><dislike-button-view-model><toggle-button-view-model><button-view-model><button aria-pressed="false" aria-label="Dislike this video"></button></button-view-model></toggle-button-view-model></dislike-button-view-model><button-view-model><button aria-label="Share"></button></button-view-model></div></yt-compactify-video-action-bar-view-model></ytm-slim-video-metadata-section-renderer></ytm-watch></ytm-app>`;
+  const env = setup(t, { html, url: `https://m.youtube.com/watch?v=${A}` }); await flush();
+  assert.equal(env.document.querySelector('dislike-button-view-model button').textContent, '≈ 1.4K');
+  assert.equal(env.document.querySelector('like-button-view-model button').textContent, '');
+  assert.equal(env.document.querySelectorAll('.ryd-estimate-label').length, 1);
 });
