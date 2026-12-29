@@ -69,11 +69,13 @@ const RYD = (() => {
     const setTimer = deps.setTimeout || setTimeout;
     const clearTimer = deps.clearTimeout || clearTimeout;
     let state, running = null, registration = null, epoch = 0;
+    // Set the moment the user withdraws a permission: nothing may leave while the choice is being saved.
+    let lookupsOff = false, votesOff = false;
     let lock = Promise.resolve();
     const controllers = new Set();
     const lookups = new Set();
     const statsRequests = new Map();
-    const initial = () => ({ version: 1, estimates: null, asked: false, enabled: false, consent: false, userId: null, registered: false,
+    const initial = () => ({ version: 1, estimates: null, enabled: false, consent: false, userId: null, registered: false,
       queue: {}, notBefore: 0, lastDelivery: null, lastFailure: null });
     const ready = api.storage.local.get(KEY).then(stored => {
       const saved = stored[KEY];
@@ -83,7 +85,6 @@ const RYD = (() => {
       // Lookups send the video ID and IP address to a third party, so they need their own permission:
       // null means not asked yet. Votes also require it.
       if (typeof state.estimates !== 'boolean') state.estimates = null;
-      state.asked = state.asked === true;
       state.consent = state.consent === true && state.estimates === true;
       state.enabled = state.consent && state.enabled === true;
       if (!/^[A-Za-z0-9]{36}$/.test(state.userId || '')) { state.userId = null; state.registered = false; }
@@ -141,7 +142,9 @@ const RYD = (() => {
     }
     async function request(path, body, check = () => {}, voteRequest = false) {
       await ready;
-      const permitted = () => { if (state.estimates !== true) throw new Failure('consent'); };
+      const permitted = () => {
+        if (lookupsOff || state.estimates !== true || (voteRequest && (votesOff || !state.enabled))) throw new Failure('consent');
+      };
       permitted();
       check();
       const controller = new AbortController();
@@ -201,7 +204,7 @@ const RYD = (() => {
     }
     async function deliver(id, job, startedEpoch) {
       const check = () => {
-        if (epoch !== startedEpoch || !state.enabled || state.queue[id]?.current?.token !== job.token) throw new Failure('cancelled');
+        if (epoch !== startedEpoch || votesOff || !state.enabled || state.queue[id]?.current?.token !== job.token) throw new Failure('cancelled');
         if (now() - job.createdAt >= TTL) throw new Failure('expired');
       };
       while (true) {
@@ -275,11 +278,6 @@ const RYD = (() => {
       return running;
     }
     const safeWake = () => { void wake().catch(() => { /* Next event retries; never send after a failed storage commit. */ }); };
-    // Opens the permission page once, on the first video. Later the toolbar popup offers the choice.
-    async function ask() {
-      const first = await change(draft => { const first = !draft.asked; draft.asked = true; return first; });
-      if (first) await api.tabs.create({ url: api.runtime.getURL('settings.html') });
-    }
     function isPopup(sender) {
       return sender?.id === api.runtime.id && ((!sender.tab && sender.url === api.runtime.getURL('popup.html')) ||
         sender.url === api.runtime.getURL('settings.html'));
@@ -288,18 +286,21 @@ const RYD = (() => {
       return sender?.id === api.runtime.id && sender.frameId === 0 && Number.isInteger(sender.tab?.id) &&
         VIDEO.test(id) && videoFromURL(sender.url) === id;
     }
-    /** @param {{version:1,type:'ryd.stats'|'ryd.vote'|'ryd.status'|'ryd.configure'|'ryd.activeStats',videoId?:string,value?:-1|0|1,visible?:boolean,enabled?:boolean,estimates?:boolean}} message */
+    /** @param {{version:1,type:'ryd.stats'|'ryd.ask'|'ryd.vote'|'ryd.status'|'ryd.configure'|'ryd.activeStats',videoId?:string,value?:-1|0|1,enabled?:boolean,estimates?:boolean}} message */
     async function onMessage(message, sender) {
       if (!message || message.version !== 1 || typeof message.type !== 'string') return { ok: false, error: 'invalid-message' };
       try {
-        if (message.type === 'ryd.stats' || message.type === 'ryd.vote') {
+        if (['ryd.stats', 'ryd.ask', 'ryd.vote'].includes(message.type)) {
           if (typeof message.videoId !== 'string' || !isVideo(sender, message.videoId)) return { ok: false, error: 'invalid-sender' };
+          if (message.type === 'ryd.ask') {
+            await ready;
+            // Opened only by a press on the page. A tab opened without one stays in the background in Safari.
+            if (lookupsOff || state.estimates !== true) await api.tabs.create({ url: api.runtime.getURL('settings.html') });
+            return { ok: true };
+          }
           if (message.type === 'ryd.stats') {
             await ready;
-            if (state.estimates !== true) {
-              if (state.estimates === null && !state.asked && message.visible === true) await ask();
-              return { ok: false, error: 'consent' };
-            }
+            if (lookupsOff || state.estimates !== true) return { ok: false, error: 'consent' };
             safeWake();
             const id = message.videoId;
             if (!statsRequests.has(id)) {
@@ -309,11 +310,15 @@ const RYD = (() => {
             return { ok: true, stats: await statsRequests.get(id) };
           }
           if (!validVote(message.value)) return { ok: false, error: 'invalid-vote' };
+          // A permission given later must not cover a vote that has already arrived.
+          await ready;
+          const receivedEpoch = epoch;
+          if (votesOff || !state.enabled) return { ok: false, error: 'disabled' };
           // Arm before storage: a suspension after the commit still has a wake-up event.
           await api.alarms.create(ALARM, { delayInMinutes: 1, periodInMinutes: 1 });
           const result = await change(draft => {
             prune(draft);
-            if (!draft.enabled) return { ok: false, error: 'disabled' };
+            if (!draft.enabled || epoch !== receivedEpoch) return { ok: false, error: 'disabled' };
             const id = message.videoId;
             const job = { value: message.value, token: randomId(), createdAt: now(), retryAt: now(), attempts: 0, reauthUsed: false };
             if (!draft.queue[id] && Object.keys(draft.queue).length >= 100) {
@@ -330,7 +335,7 @@ const RYD = (() => {
         if (!isPopup(sender)) return { ok: false, error: 'invalid-sender' };
         if (message.type === 'ryd.activeStats') {
           await ready;
-          if (state.estimates !== true) return { ok: false, error: 'consent', declined: state.estimates === false };
+          if (lookupsOff || state.estimates !== true) return { ok: false, error: 'consent', declined: lookupsOff || state.estimates === false };
           const [tab] = await api.tabs.query({ active: true, currentWindow: true });
           const id = videoFromURL(tab?.url);
           if (!id) return { ok: false, error: 'no-video' };
@@ -341,22 +346,25 @@ const RYD = (() => {
           return { ok: true, videoId: id, stats };
         }
         if (message.type === 'ryd.configure' && (typeof message.enabled === 'boolean') !== (typeof message.estimates === 'boolean')) {
+          const withdraws = message.estimates === false || message.enabled === false;
+          if (typeof message.estimates === 'boolean') lookupsOff = !message.estimates;
+          votesOff = withdraws;
+          if (withdraws) {
+            epoch++;
+            for (const controller of controllers) controller.abort();
+            if (lookupsOff) for (const controller of lookups) controller.abort();
+          }
           await change(draft => {
             if (typeof message.estimates === 'boolean') {
-              draft.asked = true;
               draft.estimates = message.estimates;
               if (!draft.estimates) draft.enabled = draft.consent = false;
             } else draft.enabled = draft.consent = message.enabled && draft.estimates === true;
             if (!draft.enabled) { draft.queue = {}; draft.notBefore = 0; }
           });
-          if (!state.enabled) {
-            epoch++;
-            for (const controller of controllers) controller.abort();
-          }
-          if (state.estimates !== true) for (const controller of lookups) controller.abort();
+          // The choice is saved. Queue upkeep may fail and is retried later; it must not look like a failed save.
+          await change(prune).then(arm).catch(() => {});
         } else if (message.type !== 'ryd.status') return { ok: false, error: 'invalid-message' };
-        await change(prune);
-        await arm();
+        else { await change(prune); await arm(); }
         safeWake();
         return { ok: true, estimates: state.estimates, enabled: state.enabled, pending: Object.keys(state.queue).length,
           lastDelivery: state.lastDelivery, lastFailure: state.lastFailure };

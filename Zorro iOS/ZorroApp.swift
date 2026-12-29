@@ -28,7 +28,7 @@ private struct SetupView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             Text(text("1. Настройки → Приложения → Safari → Расширения. На iOS 16–17: Настройки → Safari.", "1. Settings → Apps → Safari → Extensions. On iOS 16–17: Settings → Safari."))
                             Text(text("2. Включите Zorro и разрешите доступ к сайтам, которые покажет Safari.", "2. Enable Zorro and allow access to the websites Safari lists."))
-                            Text(text("3. Откройте видео в Safari. Zorro спросит, можно ли показывать оценку.", "3. Open a video in Safari. Zorro asks whether to show estimates."))
+                            Text(text("3. Откройте видео в Safari, нажмите «Включить оценки» под кнопками и разрешите показ.", "3. Open a video in Safari, tap “Turn on estimates” below the buttons, then Allow."))
                         }.font(.subheadline).foregroundStyle(.secondary).padding(.top, 12)
                     }
                 }.padding(22).background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24))

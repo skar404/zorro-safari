@@ -91,3 +91,8 @@ test('settings and popup ask before any lookup, with two equal answers and a way
     assert.equal(estimates, false); assert.equal($('#permission').hidden, false);
   }
 });
+test('a failed first load is visible although the options are hidden', async t => {
+  const env = setup(t, 'en', async () => ({ ok: false })); await flush();
+  const status = env.document.querySelector('#status');
+  assert.match(status.textContent, /could not be loaded/); assert.equal(status.closest('[hidden]'), null);
+});

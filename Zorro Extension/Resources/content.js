@@ -1,15 +1,21 @@
 // Estimates in the video page's own button. No page-to-extension message bridge.
 (() => {
   'use strict';
+  // Safari can run this script again in an open page, for example when access is granted.
+  // The newer copy replaces the older one, so there is one label and one vote.
+  globalThis.zorroStop?.();
   const isMobileLayout = () => location.hostname === 'm.youtube.com' ||
     !!document.querySelector('ytm-app, ytm-watch');
   const russian = (document.documentElement.lang || navigator.language).startsWith('ru');
   const estimateText = russian ? 'Приблизительное число дизлайков, оценка независимого сервиса' :
     'Estimated dislike count from an independent service';
+  const enableText = russian ? 'Включить оценки' : 'Turn on estimates';
   const exact = new Intl.NumberFormat(russian ? 'ru' : 'en');
   const compact = new Intl.NumberFormat(russian ? 'ru' : 'en', { notation: 'compact', maximumFractionDigits: 1 });
-  let videoId, generation = 0, stats = null, estimateLabel = null, navigating = false;
+  let videoId, generation = 0, stats = null, needsConsent = false, enable = null, estimateLabel = null, navigating = false;
   let activation = null, pending = null;
+  const lifetime = new AbortController();
+  const listen = (name, handler, capture = false) => window.addEventListener(name, handler, { capture, signal: lifetime.signal });
   const send = message => browser.runtime.sendMessage({ version: 1, ...message });
   const style = document.createElement('style');
   style.textContent = `
@@ -21,6 +27,11 @@
     button.ryd-has-estimate {
       width: auto !important; min-width: 64px; flex-shrink: 0 !important;
       padding-inline: 12px !important; white-space: nowrap !important;
+    }
+    button.ryd-enable {
+      box-sizing: border-box; display: block; flex-shrink: 0; min-height: 44px; margin: 8px 12px; padding: 0 18px;
+      border: 1px solid #1f6f61; border-radius: 22px; background: #e2f1e9; color: #163d32;
+      font: 600 13px/1.2 -apple-system, BlinkMacSystemFont, sans-serif; white-space: nowrap; cursor: pointer;
     }
     .ryd-estimate-label { margin-inline-start: 6px; white-space: nowrap; }
     @media (max-width: 767px) {
@@ -56,11 +67,14 @@
       if (!root) return null;
     }
     if (root.getAttribute?.('video-id') && root.getAttribute('video-id') !== videoId) return null;
-    const host = root.querySelector(shorts
+    // The page keeps hidden copies of its action bar: use the visible one.
+    const found = [...root.querySelectorAll(shorts
       ? '#actions, reel-action-bar-view-model, .reel-player-overlay-actions'
       : mobile ? '.slim-video-action-bar-actions .segmented-buttons, .slim-video-action-bar-actions, yt-compactify-video-action-bar-view-model'
-        : '#top-level-buttons-computed, ytd-menu-renderer.ytd-watch-metadata > div, ytd-menu-renderer.ytd-video-primary-info-renderer > div');
-    if (!host) return null;
+        : '#top-level-buttons-computed, ytd-menu-renderer.ytd-watch-metadata > div, ytd-menu-renderer.ytd-video-primary-info-renderer > div')].map(controlsIn).filter(Boolean);
+    return found.find(controls => visible(controls.host)) || found[0] || null;
+  }
+  function controlsIn(host) {
     const group = host.querySelector('segmented-like-dislike-button-view-model, ytd-segmented-like-dislike-button-renderer, ytm-segmented-like-dislike-button-renderer, ytm-like-button-renderer') ||
       (host.matches('.segmented-buttons') ? host : host.querySelector('.segmented-buttons'));
     const like = host.querySelector('like-button-view-model, #segmented-like-button, #like-button') || group?.children[0];
@@ -72,6 +86,7 @@
     if (!likeButton || !dislikeButton) return null;
     return { host, like, dislike, likeButton, dislikeButton };
   }
+  function clearEnable() { needsConsent = false; enable?.remove(); }
   function clearEstimate() {
     if (!estimateLabel) return;
     const { element, text, title, rendered, created, button, group } = estimateLabel;
@@ -84,8 +99,30 @@
     }
     estimateLabel = null;
   }
+  // Without permission there is no number, so the page says how to turn it on.
+  // Separate from the page's own buttons: pressing it never votes and sends nothing.
+  function renderEnable(controls) {
+    if (!needsConsent || !controls || location.pathname.startsWith('/shorts/')) { enable?.remove(); return; }
+    if (!enable) {
+      enable = document.createElement('button');
+      enable.type = 'button';
+      enable.className = 'ryd-enable';
+      enable.textContent = enableText;
+      enable.title = 'Zorro';
+      enable.addEventListener('click', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.isTrusted && videoId) void send({ type: 'ryd.ask', videoId }).catch(() => {});
+      });
+    }
+    const mobile = isMobileLayout();
+    const row = mobile ? controls.host : controls.host.closest('#top-row');
+    const anchor = row || controls.host;
+    if (anchor.nextElementSibling !== enable) anchor.after(enable);
+  }
   function render() {
     const controls = getControls();
+    renderEnable(controls);
     if (!controls || !stats) { clearEstimate(); return; }
     const { dislike, dislikeButton: button } = controls;
     let label = dislike.querySelector('#text, .button-renderer-text, yt-formatted-string, span[role="text"], .yt-core-attributed-string, .yt-spec-button-shape-next__button-text-content, .ytSpecButtonShapeNextButtonTextContent, .ryd-estimate-label');
@@ -114,11 +151,13 @@
   }
   async function loadVotes(id, requestGeneration) {
     try {
-      const result = await send({ type: 'ryd.stats', videoId: id, visible: document.visibilityState === 'visible' });
+      const result = await send({ type: 'ryd.stats', videoId: id });
       if (requestGeneration !== generation || id !== getVideoId()) return;
+      needsConsent = result?.error === 'consent';
       stats = result?.ok && Number.isSafeInteger(result.stats?.dislikes) && result.stats.dislikes >= 0 ? result.stats : null;
     } catch {
       if (requestGeneration !== generation || id !== getVideoId()) return;
+      needsConsent = false;
       stats = null;
     }
     render();
@@ -167,11 +206,11 @@
     pending = null;
     void send({ type: 'ryd.vote', videoId: action.id, value: action.expected }).catch(() => {});
   }
-  window.addEventListener('pointerdown', event => { activation = event.button === 0 ? capture(event) : null; }, true);
-  window.addEventListener('keydown', event => {
+  listen('pointerdown', event => { activation = event.button === 0 ? capture(event) : null; }, true);
+  listen('keydown', event => {
     if ((event.key === 'Enter' || event.key === ' ') && !event.repeat) activation = capture(event);
   }, true);
-  window.addEventListener('click', event => {
+  listen('click', event => {
     if (!event.isTrusted || (event.button !== undefined && event.button !== 0)) return;
     const current = capture(event);
     if (!current) { activation = null; pending = null; return; }
@@ -193,29 +232,34 @@
       clearEstimate();
       videoId = id;
       stats = null;
+      clearEnable();
       if (id) void loadVotes(id, generation);
     }
     checkPending();
     if (id) render();
   }
-  window.addEventListener('yt-navigate-start', () => {
+  listen('yt-navigate-start', () => {
     navigating = true;
     generation++;
     activation = pending = null;
     videoId = undefined;
     stats = null;
+    clearEnable();
     clearEstimate();
   });
-  window.addEventListener('yt-navigate-finish', () => { navigating = false; sync(); });
+  listen('yt-navigate-finish', () => { navigating = false; sync(); });
   let poll = setInterval(sync, 500);
-  window.addEventListener('pagehide', () => {
+  function pause() {
     generation++;
     activation = pending = null;
     clearInterval(poll);
     observer.disconnect();
+    clearEnable();
     clearEstimate();
-  });
-  window.addEventListener('pageshow', event => {
+  }
+  listen('pagehide', pause);
+  globalThis.zorroStop = () => { lifetime.abort(); pause(); style.remove(); };
+  listen('pageshow', event => {
     if (!event.persisted) return;
     navigating = false;
     videoId = undefined;
@@ -225,17 +269,17 @@
       attributeFilter: ['aria-pressed', 'aria-hidden', 'hidden', 'open'] });
     sync();
   });
-  // Safari loads some tabs before showing them; the permission question waits for a visible page.
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && videoId && !stats) void loadVotes(videoId, generation);
-  });
   // The permission can change on the extension's own page or popup while the video stays open.
   browser.storage?.onChanged?.addListener((changes, area) => {
     const change = changes.rydState;
-    if (area !== 'local' || !change || change.newValue?.estimates === change.oldValue?.estimates || !videoId) return;
+    if (area !== 'local' || !change || lifetime.signal.aborted) return;
+    // A vote made before the permission changed must not be sent under the new one.
+    if (change.newValue?.enabled !== change.oldValue?.enabled) activation = pending = null;
+    if (change.newValue?.estimates === change.oldValue?.estimates || !videoId) return;
     generation++;
     activation = pending = null;
     stats = null;
+    clearEnable();
     clearEstimate();
     void loadVotes(videoId, generation);
   });

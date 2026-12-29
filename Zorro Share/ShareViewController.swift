@@ -60,7 +60,7 @@ final class ShareViewController: UIViewController {
                     return
                 }
                 model.videoID = id
-                await model.load()
+                model.retry()
             } catch {
                 guard !Task.isCancelled else { return }
                 model.error = localized("Не удалось прочитать ссылку. Попробуйте поделиться ей ещё раз.", "Could not read the link. Try sharing it again.")
@@ -104,19 +104,28 @@ private final class ShareModel: ObservableObject {
     private var retryTask: Task<Void, Never>?
     func retry() { retryTask?.cancel(); retryTask = Task { await load() } }
     func cancel() { retryTask?.cancel() }
+    /// The answer that could not be saved. "Try again" repeats it, never the lookup.
+    private var unsaved: Bool?
+    /// Set at once on refusal, so that nothing is sent even if the marker file could not be removed.
+    private var withdrawn = false
+    func tryAgain() { if let unsaved { answer(unsaved) } else { retry() } }
     func askPermission() { loading = false; error = nil; statistics = nil; asking = true }
     func answer(_ allowed: Bool) {
+        cancel()
+        withdrawn = !allowed
         do { try EstimatePermission.shared.set(allowed) } catch {
-            self.error = localized("Не удалось сохранить выбор. Ничего не отправлено.", "Your choice could not be saved. Nothing was sent.")
-            asking = false
+            unsaved = allowed
+            self.error = localized("Не удалось сохранить выбор. Сейчас ничего не отправляется. Попробуйте ещё раз.", "Your choice could not be saved. Nothing is being sent now. Please try again.")
+            asking = false; loading = false; statistics = nil
             return
         }
+        unsaved = nil
         declined = !allowed
-        if allowed { asking = false; retry() } else { cancel(); askPermission() }
+        if allowed { asking = false; retry() } else { askPermission() }
     }
     func load() async {
         guard let videoID else { return }
-        guard EstimatePermission.shared.isAllowed else { askPermission(); return }
+        guard !withdrawn, EstimatePermission.shared.isAllowed else { askPermission(); return }
         loading = true; error = nil
         do {
             let result = try await StatisticsClient.fetch(videoID: videoID)
@@ -146,7 +155,7 @@ private struct ShareResultView: View {
                         Image(systemName: "wifi.exclamationmark").font(.largeTitle).foregroundStyle(.secondary)
                         Text(error).font(.title3)
                         if model.videoID != nil {
-                            Button(localized("Повторить", "Try again")) { model.retry() }.buttonStyle(.borderedProminent)
+                            Button(localized("Повторить", "Try again")) { model.tryAgain() }.buttonStyle(.borderedProminent)
                         }
                     } else if let stats = model.statistics {
                         ViewThatFits(in: .horizontal) {
@@ -167,7 +176,8 @@ private struct ShareResultView: View {
                             Text(localized("Передаётся ID видео. Сервис видит IP-адрес. Голоса не отправляются.", "The video ID is shared. The service sees your IP address. No votes are submitted."))
                             Link(localized("Источник данных ↗", "Data source ↗"), destination: URL(string: "https://returnyoutubedislike.com/")!)
                             Link(localized("Политика приватности ↗", "Privacy policy ↗"), destination: URL(string: "https://malina.page/zorro/privacy.html")!)
-                        if model.statistics != nil {
+                            // Also while loading, after an error and for an unsupported link.
+                            if EstimatePermission.shared.isAllowed {
                                 Button(localized("Отозвать разрешение", "Withdraw permission")) { model.answer(false) }
                             }
                         }.font(.footnote).foregroundStyle(.secondary).padding(.top, 8)
@@ -190,12 +200,12 @@ private struct ShareResultView: View {
     }
     @ViewBuilder private var permission: some View {
         Text(localized("Показать оценку дизлайков?", "Show the dislike estimate?")).font(.title3.bold())
-        Text(localized("Чтобы показать числа, Zorro отправляет ID видео, которым вы делитесь, независимому сервису оценок. Это не наш сервис. Он также видит ваш IP-адрес.",
-                       "To show the numbers, Zorro sends the ID of the video you share to an independent estimate service. It is not our service. It also sees your IP address."))
+        Text(localized("Чтобы показать числа, Zorro отправляет ID каждого видео, которым вы с ним делитесь, независимому сервису оценок. Это не наш сервис. Он также видит ваш IP-адрес.",
+                       "To show the numbers, Zorro sends the ID of each video you share with it to an independent estimate service. It is not our service. It also sees your IP address."))
             .fixedSize(horizontal: false, vertical: true)
         Text(model.declined
-             ? localized("Оценка выключена, ничего не отправляется. Разрешить можно в любой момент.", "Estimates are off and nothing is sent. You can allow this at any time.")
-             : localized("Пока вы не разрешите, ничего не отправляется.", "Nothing is sent until you allow it."))
+             ? localized("Оценка выключена, отсюда ничего не отправляется. Разрешить можно в любой момент.", "Estimates are off and nothing is sent from here. You can allow this at any time.")
+             : localized("Пока вы не разрешите, ничего не отправляется. Разрешение действует и для следующих видео; отозвать его можно здесь же, в разделе «Источник и данные».", "Nothing is sent until you allow it. Your permission also covers videos you share later. You can withdraw it here, under “Source & privacy”."))
             .font(.footnote).foregroundStyle(.secondary)
         HStack(spacing: 20) {
             Link(localized("Источник данных ↗", "Data source ↗"), destination: URL(string: "https://returnyoutubedislike.com/")!)

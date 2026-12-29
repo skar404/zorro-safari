@@ -7,12 +7,13 @@ service or with any video website.
 
 ## Data sent
 
-Nothing is sent until you allow it. Zorro asks once in the Safari extension, when you
-open the first video, and once in the share sheet. If you allow it, Zorro sends the
+Nothing is sent until you allow it. Until then, a regular video page in Safari
+shows a “Turn on estimates” button that opens Zorro's question, and the toolbar popup asks it too. The share sheet
+asks separately, each time you use it, until you allow it there. If you allow it, Zorro sends the
 ID of each video you open in Safari or share to Zorro to the service, and the
 service sees your IP address. This is needed to show any number. If you do not
-allow it, Zorro sends nothing. You can withdraw permission in the extension options
-page and in the share sheet.
+allow it, Zorro sends nothing. The two permissions are separate: withdraw one in the
+extension options page and the other in the share sheet, under “Source & privacy”.
 
 Vote submission is a separate choice. It is **off** until you turn it on in the Safari extension options
 page, and you can turn it off there at any time. Version 2026.12.2 also turned it
@@ -43,7 +44,7 @@ clears its previous failure summary.
 Disabling submission clears the pending queue, stops new submissions and attempts
 to abort in-flight requests. It does not withdraw a vote already accepted by the
 service. Statistics still load when submission is off and estimates are on. Turn estimates off, or disable the extension in
-Safari to stop its requests altogether. Uninstalling/removing extension data clears
+Safari, to stop the extension's requests altogether. The share sheet has its own permission. Uninstalling/removing extension data clears
 local storage subject to Safari's data-management behavior; it does not guarantee
 deletion of data already retained by the service.
 
@@ -60,7 +61,8 @@ are not sent anywhere. This lookup does not submit a vote.
 
 Zorro has no server and keeps no copy of your data. The service states its own
 retention in its [privacy policy](https://github.com/Anarios/return-youtube-dislike/blob/main/Docs/Privacy%20Policy).
-To stop sharing votes, turn submission off; to stop all requests, turn estimates off. For a question or a deletion request about Zorro, write to
+To stop sharing votes, turn submission off; to stop all requests, turn estimates off in the extension options
+and withdraw permission in the share sheet. For a question or a deletion request about Zorro, write to
 `denis@malina.page`. Votes already accepted are held by the service under a random
 installation ID, so a request to delete them goes to the service.
 

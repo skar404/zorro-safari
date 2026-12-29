@@ -12,8 +12,6 @@ function setup(t, { html = desktop(), url = `https://www.youtube.com/watch?v=${A
   const dom = new JSDOM(`<html lang="${lang}"><head></head><body>${html}</body></html>`, { url, runScripts: 'outside-only' });
   t.after(() => { dom.window.dispatchEvent(new dom.window.Event('pagehide')); dom.window.close(); });
   const { window } = dom;
-  let visibility = 'visible';
-  Object.defineProperty(window.document, 'visibilityState', { get: () => visibility });
   const intervals = new Map(), handlers = new Map(), requests = [];
   let timerId = 0, time = 10000;
   window.Date.now = () => time;
@@ -30,9 +28,8 @@ function setup(t, { html = desktop(), url = `https://www.youtube.com/watch?v=${A
   window.eval(source);
   const buttons = () => [...window.document.querySelectorAll('#top-level-buttons-computed button, #actions button, .slim-video-action-bar-actions button')];
   return {
-    window, document: window.document, requests, permission: (before, after) => changed({ rydState: { oldValue: { estimates: before }, newValue: { estimates: after } } }, 'local'), intervals, buttons,
+    window, document: window.document, requests, permission: (before, after) => changed({ rydState: { oldValue: { estimates: before }, newValue: { estimates: after } } }, 'local'), votePermission: (before, after) => changed({ rydState: { oldValue: { estimates: true, enabled: before }, newValue: { estimates: true, enabled: after } } }, 'local'), intervals, buttons,
     tick: (ms = 500) => { time += ms; [...intervals.values()].forEach(fn => fn()); },
-    visibility: value => { visibility = value; window.document.dispatchEvent(new window.Event('visibilitychange')); },
     event: name => window.dispatchEvent(new window.Event(name)),
     label: () => window.document.querySelector('dislike-button-view-model span'),
     submissions: () => requests.filter(r => r.type === 'ryd.vote'),
@@ -55,7 +52,7 @@ test('shows only the estimate in the native button with its exact tooltip', asyn
   assert.equal(env.label().textContent, '≈ 1.4K');
   assert.match(env.label().title, /1,438/);
   assert.equal(env.document.querySelector('like-button-view-model span').textContent, '1.8K');
-  assert.deepEqual(JSON.parse(JSON.stringify(env.requests[0])), { version: 1, type: 'ryd.stats', videoId: A, visible: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(env.requests[0])), { version: 1, type: 'ryd.stats', videoId: A });
 });
 test('zero is a real estimate; missing counts leave the native button', async t => {
   for (const dislikes of [0, undefined, null]) {
@@ -199,15 +196,55 @@ test('the open video follows the permission: untouched without it, updated on ch
   const count = env.requests.length; env.permission(true, true); assert.equal(env.requests.length, count);
   allowed = false; env.permission(true, false); await flush(); assert.equal(env.label().textContent, 'Dislike');
 });
-test('a page loaded in the background asks again once it is visible', async t => {
-  const env = setup(t, { responder: async () => ({ ok: false, error: 'consent' }) }); await flush();
-  env.visibility('hidden'); assert.equal(env.requests.length, 1);
-  env.visibility('visible'); assert.equal(env.requests.length, 2); assert.equal(env.requests[1].visible, true);
-});
 test('supports the compact mobile action bar with separate buttons (seen live on 2026-12-29)', async t => {
   const html = `<ytm-app><ytm-watch><ytm-slim-video-metadata-section-renderer><yt-compactify-video-action-bar-view-model><div class="ytCompactifyVideoActionBarViewModelActionButtons"><like-button-view-model><toggle-button-view-model><button-view-model><button aria-pressed="false" aria-label="like this video"></button></button-view-model></toggle-button-view-model></like-button-view-model><dislike-button-view-model><toggle-button-view-model><button-view-model><button aria-pressed="false" aria-label="Dislike this video"></button></button-view-model></toggle-button-view-model></dislike-button-view-model><button-view-model><button aria-label="Share"></button></button-view-model></div></yt-compactify-video-action-bar-view-model></ytm-slim-video-metadata-section-renderer></ytm-watch></ytm-app>`;
   const env = setup(t, { html, url: `https://m.youtube.com/watch?v=${A}` }); await flush();
   assert.equal(env.document.querySelector('dislike-button-view-model button').textContent, '≈ 1.4K');
   assert.equal(env.document.querySelector('like-button-view-model button').textContent, '');
   assert.equal(env.document.querySelectorAll('.ryd-estimate-label').length, 1);
+});
+test('without permission the page offers a separate control that asks and never votes', async t => {
+  let allowed = false;
+  const responder = async message => message.type !== 'ryd.stats' ? { ok: true } : allowed ? { ok: true, stats: { dislikes: 1438 } } : { ok: false, error: 'consent' };
+  const mobile = '<ytm-app><yt-compactify-video-action-bar-view-model><like-button-view-model><button aria-pressed="false"></button></like-button-view-model><dislike-button-view-model><button aria-pressed="false"></button></dislike-button-view-model></yt-compactify-video-action-bar-view-model></ytm-app>';
+  for (const [html, url] of [[desktop(), `https://www.youtube.com/watch?v=${A}`], [mobile, `https://m.youtube.com/watch?v=${A}`]]) {
+    allowed = false;
+    const env = setup(t, { responder, html, url }); await flush();
+    const control = () => env.document.querySelectorAll('.ryd-enable');
+    assert.equal(control().length, 1); assert.equal(control()[0].textContent, 'Turn on estimates');
+    assert.equal(control()[0].closest('dislike-button-view-model, like-button-view-model'), null, 'outside the voting buttons');
+    env.tick(); env.tick(); assert.equal(control().length, 1);
+    control()[0].click(); assert.equal(env.requests.filter(r => r.type === 'ryd.ask').length, 0, 'the page cannot press it by script');
+    assert.equal(env.submissions().length, 0);
+    allowed = true; env.permission(null, true); await flush();
+    assert.equal(control().length, 0); assert.match(env.document.querySelector('dislike-button-view-model').textContent, /≈ 1.4K/);
+  }
+});
+test('a failed lookup does not show the permission control', async t => {
+  const env = setup(t, { responder: async () => ({ ok: false, error: 'network' }) }); await flush();
+  assert.equal(env.document.querySelector('.ryd-enable'), null);
+});
+test('a vote made before the vote permission changed is dropped', async t => {
+  for (const changes of [false, true]) {
+    const env = setup(t); await flush();
+    env.activate(1); env.state(-1); env.tick(100);
+    if (changes) env.votePermission(false, true);
+    env.tick(); env.tick(); await flush();
+    assert.equal(env.submissions().length, changes ? 0 : 1);
+  }
+});
+test('uses the visible action bar when the page keeps hidden copies (seen live on 2026-12-29)', async t => {
+  const bar = (id, controls, hidden) => `<div id="${id}"${hidden ? ' style="display:none"' : ''}><div id="top-level-buttons-computed">${controls}</div></div>`;
+  const html = `<ytd-watch-flexy video-id="${A}">${bar('empty', '', true)}${bar('copy', modern, true)}<div id="top-row">${bar('real', modern)}</div>${bar('last', modern, true)}</ytd-watch-flexy>`;
+  const env = setup(t, { html }); await flush();
+  const shown = id => env.document.querySelector(`#${id} dislike-button-view-model`)?.textContent;
+  assert.equal(shown('real'), '≈ 1.4K'); assert.equal(shown('copy'), 'Dislike'); assert.equal(shown('last'), 'Dislike');
+  const asking = setup(t, { html, responder: async () => ({ ok: false, error: 'consent' }) }); await flush();
+  assert.equal(asking.document.querySelector('#top-row').nextElementSibling.className, 'ryd-enable');
+});
+test('a second copy of the script replaces the first', async t => {
+  const env = setup(t, { responder: async m => m.type === 'ryd.stats' ? { ok: false, error: 'consent' } : { ok: true } }); await flush();
+  env.window.eval(source); await flush(); env.tick(); env.tick();
+  assert.equal(env.document.querySelectorAll('.ryd-enable').length, 1); assert.equal(env.intervals.size, 1);
+  assert.equal(env.document.querySelectorAll('style').length, 1);
 });

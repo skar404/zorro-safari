@@ -5,14 +5,14 @@ const copy = ru ? {
   extensionUnknown: 'Лайки и дизлайки — в кнопке расширения.', extensionOn: 'Расширение включено.', extensionOff: 'Расширение выключено.',
   setup: 'Настроить', settingsError: 'Не удалось открыть настройки Safari.',
   privacyTitle: 'Источник и приватность',
-  privacy: 'Оценки даёт независимый открытый сервис. С вашего разрешения он получает ID видео и видит IP-адрес: Zorro спросит при первом видео в Safari. Голоса не отправляются, пока вы не включите это в настройках расширения Safari.',
+  privacy: 'Оценки даёт независимый открытый сервис. С вашего разрешения он получает ID видео и видит IP-адрес: Zorro спросит в Safari, по кнопке «Включить оценки» на странице с видео. Голоса не отправляются, пока вы не включите это в настройках расширения Safari.',
   source: 'Источник данных ↗', policy: 'Политика приватности ↗', feedback: 'Отправить отзыв',
 } : {
   tagline: 'See dislikes again',
   extensionUnknown: 'Likes and dislikes in the extension toolbar button.', extensionOn: 'The extension is on.', extensionOff: 'The extension is off.',
   setup: 'Set up', settingsError: 'Safari settings could not be opened.',
   privacyTitle: 'Source & privacy',
-  privacy: 'Estimates come from an independent open service. With your permission, it receives the video ID and sees your IP address: Zorro asks when you open the first video in Safari. Your votes are not sent unless you turn this on in the Safari extension settings.',
+  privacy: 'Estimates come from an independent open service. With your permission, it receives the video ID and sees your IP address: Zorro asks in Safari, from the “Turn on estimates” button on a video page. Your votes are not sent unless you turn this on in the Safari extension settings.',
   source: 'Data source ↗', policy: 'Privacy policy ↗', feedback: 'Send feedback',
 };
 document.documentElement.lang = ru ? 'ru' : 'en';

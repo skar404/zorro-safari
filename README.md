@@ -13,7 +13,7 @@ markup is skipped. The site can change its markup; device checks remain essentia
 
 ## Voting and settings
 
-Nothing is requested from the estimate service until the user allows it. The extension asks on the first video (options page, then the toolbar popup), the share sheet asks on first use; both keep their own answer and both can withdraw it. Sending new votes to the estimate service is **off until the user turns it on**. An update from an earlier version, where it was on by default, starts with it off. The compact popup contains two counters. The Safari extension options page provides
+Nothing is requested from the estimate service until the user allows it. The extension asks from the page's “Turn on estimates” button and in the toolbar popup, the share sheet asks each time until the user allows it there. The two permissions are separate, and each is withdrawn where it was given. Sending new votes to the estimate service is **off until the user turns it on**. An update from an earlier version, where it was on by default, starts with it off. The compact popup contains two counters. The Safari extension options page provides
 a switch, delivery status, an explanation of shared data and a link to the data source. Russian is used
 for Russian UI language; other languages use English. The count is never changed
 locally to pretend the server has counted a vote.

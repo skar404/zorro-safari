@@ -8,7 +8,7 @@ const response = (json = true, status = 200, headers = {}) => ({ ok: status >= 2
 const copy = x => JSON.parse(JSON.stringify(x));
 const tick = () => new Promise(resolve => setImmediate(resolve));
 async function until(predicate) { for (let i = 0; i < 200; i++) { if (predicate()) return; await tick(); } throw new Error('condition not reached'); }
-const optedIn = () => ({ [KEY]: { version: 1, estimates: true, asked: true, enabled: true, consent: true } });
+const optedIn = () => ({ [KEY]: { version: 1, estimates: true, enabled: true, consent: true } });
 // Delivery tests start opted in; pass stored: {} for a fresh installation.
 function harness({ stored = optedIn(), fetcher, time = 1000000, failStorage = false } = {}) {
   const disk = stored;
@@ -35,7 +35,7 @@ function harness({ stored = optedIn(), fetcher, time = 1000000, failStorage = fa
     },
   });
   const sender = (id = A, tab = 1) => ({ id: api.runtime.id, frameId: 0, tab: { id: tab }, url: `https://www.youtube.com/watch?v=${id}` });
-  const stats = (id = A, visible = true) => bg.onMessage({ version: 1, type: 'ryd.stats', videoId: id, visible }, sender(id));
+  const stats = (id = A) => bg.onMessage({ version: 1, type: 'ryd.stats', videoId: id }, sender(id));
   const estimates = value => bg.onMessage({ version: 1, type: 'ryd.configure', estimates: value }, popup);
   const popup = { id: api.runtime.id, url: api.runtime.getURL('popup.html') };
   return { api, bg, disk, calls, opened, writes, alarms, timers, listeners, sender, popup,
@@ -145,15 +145,19 @@ test('no request of any kind before permission, after a refusal or after withdra
       await env.vote(); env.listeners.startup(); env.listeners.installed(); env.listeners.alarm({ name: 'ryd-queue' });
       await env.bg.idle();
     };
-    await env.stats(A, false); assert.deepEqual(env.opened, [], 'a hidden tab does not ask');
     await silent(false); await env.stats(B);
-    assert.deepEqual(env.opened, ['safari-web-extension://test/settings.html'], 'the question opens once');
+    assert.deepEqual(env.opened, [], 'no tab opens without a press');
     await env.estimates(false); await silent(true); assert.equal(env.calls.length, 0);
     await env.estimates(true); assert.equal((await env.stats()).stats.dislikes, 2); assert.equal((await active()).ok, true);
     const before = env.calls.length; assert.equal(before, 2);
-    await env.estimates(false); await silent(true); assert.equal(env.calls.length, before); assert.equal(env.opened.length, 1);
+    await env.estimates(false); await silent(true); assert.equal(env.calls.length, before); assert.equal(env.opened.length, 0);
     const restarted = harness({ stored: copy(env.disk) }); await restarted.stats(); await restarted.bg.idle();
     assert.equal(restarted.calls.length, 0); assert.equal(restarted.opened.length, 0);
+    const press = target => target.bg.onMessage({ version: 1, type: 'ryd.ask', videoId: A }, target.sender(A));
+    assert.deepEqual(await press(restarted), { ok: true }); await press(restarted);
+    assert.equal(restarted.opened.length, 2, 'the control on the page opens the question every time'); assert.equal(restarted.calls.length, 0);
+    assert.deepEqual(await restarted.bg.onMessage({ version: 1, type: 'ryd.ask', videoId: B }, restarted.sender(A)), { ok: false, error: 'invalid-sender' });
+    await restarted.estimates(true); await press(restarted); assert.equal(restarted.opened.length, 2, 'nothing to ask once allowed');
   }
 });
 test('withdrawing permission aborts a lookup in flight, drops its answer and turns votes off', async () => {
@@ -281,4 +285,28 @@ test('popup statistics discards responses after active video changes', async () 
   env.api.tabs = { query: async () => [{ id: 3, url: `https://www.youtube.com/watch?v=${++count === 1 ? A : B}` }] };
   const result = await env.bg.onMessage({ version: 1, type: 'ryd.activeStats' }, env.popup);
   assert.equal(result.error, 'video-changed');
+});
+test('withdrawal closes the network at once, before the choice is saved', async () => {
+  const env = harness(); await env.bg.idle();
+  const off = env.estimates(false); const lookup = await env.stats(); await off;
+  assert.equal(lookup.error, 'consent'); assert.equal(env.calls.length, 0);
+  const votes = harness(); await votes.bg.idle();
+  const stop = votes.configure(false); assert.equal((await votes.vote()).error, 'disabled'); await stop; await votes.bg.idle();
+  assert.equal(votes.calls.length, 0);
+  const broken = harness({ failStorage: true }); await broken.bg.idle().catch(() => {});
+  assert.equal((await broken.estimates(false)).ok, false); assert.equal((await broken.stats()).error, 'consent', 'an unsaved refusal still stops requests');
+  assert.equal(broken.calls.length, 0);
+});
+test('a vote that arrived before the permission is never sent under it', async () => {
+  const stored = { [KEY]: { version: 1, estimates: true } };
+  const env = harness({ stored }); await env.bg.idle();
+  const early = env.vote(); const allow = env.configure(true);
+  assert.equal((await early).error, 'disabled'); assert.equal((await allow).enabled, true); await env.bg.idle();
+  assert.equal(env.calls.length, 0);
+});
+test('failed queue upkeep does not hide that the choice was saved', async () => {
+  const env = harness({ stored: {} }); await env.bg.idle();
+  const save = env.api.storage.local.set; let writes = 0;
+  env.api.storage.local.set = async data => { if (++writes > 1) throw new Error('disk full'); return save(data); };
+  const result = await env.estimates(true); assert.equal(result.ok, true); assert.equal(result.estimates, true); assert.equal(env.disk[KEY].estimates, true);
 });

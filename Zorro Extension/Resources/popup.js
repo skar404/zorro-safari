@@ -12,9 +12,9 @@
     askWhat: 'Чтобы показать число, Zorro отправляет ID каждого видео, которое вы открываете, независимому сервису оценок. Это не наш сервис. Он также видит ваш IP-адрес.',
     askNothing: 'Пока вы не разрешите, ничего не отправляется. Выбор можно изменить в настройках расширения.',
     allow: 'Разрешить', decline: 'Не разрешать',
-    declined: 'Оценка выключена, ничего не отправляется. Разрешить её можно здесь в любой момент.',
+    declined: 'Оценка выключена, расширение ничего не отправляет. Разрешить её можно здесь в любой момент.',
     estimatesToggle: 'Показывать оценку дизлайков',
-    estimatesNote: 'ID открытых видео уходят независимому сервису оценок, он видит ваш IP-адрес. Выключение останавливает все запросы.',
+    estimatesNote: 'ID открытых видео уходят независимому сервису оценок, он видит ваш IP-адрес. Выключение останавливает все запросы расширения. У окна «Поделиться» своё разрешение, оно отзывается там же.',
     consent: 'Отправка выключена, пока вы её не включите. После включения каждый ваш лайк, дизлайк или отмена уходит независимому сервису оценок вместе с ID видео и случайным ID установки. Сервис видит ваш IP-адрес.',
     offNote: 'Выключение удаляет очередь. Уже принятые сервером голоса остаются. Статистика продолжает загружаться.',
     privacyTitle: 'Голоса и приватность',
@@ -38,9 +38,9 @@
     askWhat: 'To show a number, Zorro sends the ID of each video you open to an independent estimate service. It is not our service. It also sees your IP address.',
     askNothing: 'Nothing is sent until you allow it. You can change your choice in the extension settings.',
     allow: 'Allow', decline: 'Don’t allow',
-    declined: 'Estimates are off and nothing is sent. You can allow them here at any time.',
+    declined: 'Estimates are off and the extension sends nothing. You can allow them here at any time.',
     estimatesToggle: 'Show dislike estimates',
-    estimatesNote: 'IDs of the videos you open go to the independent estimate service, which sees your IP address. Turning this off stops all requests.',
+    estimatesNote: 'IDs of the videos you open go to the independent estimate service, which sees your IP address. Turning this off stops all requests from this extension. The share sheet has its own permission, which you withdraw there.',
     consent: 'Off until you turn it on. When on, each like, dislike or withdrawal you make goes to the independent estimate service with the video ID and a random installation ID. The service sees your IP address.',
     offNote: 'Turning this off clears the queue. Votes already accepted by the server remain. Statistics still load.',
     privacyTitle: 'Votes & privacy',
@@ -126,7 +126,7 @@
     estimates.disabled = saving;
     toggle.checked = result.enabled;
     toggle.disabled = saving;
-    status.textContent = !result.enabled ? text.off : result.pending ? text.pending + result.pending :
+    status.textContent = options.hidden ? '' : !result.enabled ? text.off : result.pending ? text.pending + result.pending :
       result.lastDelivery?.status === 'delivered' ? text.delivered + stamp(result.lastDelivery) :
       result.lastDelivery?.status === 'failed' ? text.failed + stamp(result.lastDelivery) : text.ready;
     const failed = result.lastFailure;
